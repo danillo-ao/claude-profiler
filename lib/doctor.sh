@@ -85,8 +85,8 @@ doctor_check_db() {
   fi
 
   if cp_has_cmd plutil; then
-    if plutil -lint "$CP_DB_FILE" >/dev/null 2>&1; then
-      doctor_ok "profiles.json é um JSON válido (plutil -lint)"
+    if cp_json_valid "$CP_DB_FILE"; then
+      doctor_ok "profiles.json é um JSON válido (plutil)"
     else
       doctor_fail "profiles.json contém JSON inválido (rode: cat \"$CP_DB_FILE\" para inspecionar, ou 'claude-profiler repair' para tentar corrigir)"
       return

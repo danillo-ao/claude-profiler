@@ -8,7 +8,7 @@
 [ -n "${CP_COMMON_SH_LOADED:-}" ] && return 0
 CP_COMMON_SH_LOADED=1
 
-CP_VERSION="1.0.0"
+CP_VERSION="1.1.0"
 
 # --- Diretórios e caminhos padrão -------------------------------------------
 CP_HOME="${CP_HOME:-$HOME/.claude-profiler}"
@@ -196,6 +196,22 @@ cp_json_escape() {
   ' <<EOF_JSON_ESCAPE
 $1
 EOF_JSON_ESCAPE
+}
+
+# Valida se um arquivo contém JSON parseável. Retorna 0 se válido, 1 caso
+# contrário. Usa `plutil -convert` (nativo do macOS), que — ao contrário de
+# `plutil -lint` — de fato entende JSON (`-lint` só valida property lists no
+# formato ASCII e reprova QUALQUER objeto JSON). Se `plutil` não existir, não
+# há validador nativo disponível: retorna 0 (não reprova o que não foi possível
+# verificar) — o chamador decide se ainda quer reportar validade.
+cp_json_valid() {
+  local file="$1"
+  [ -f "$file" ] || return 1
+  if cp_has_cmd plutil; then
+    plutil -convert json -o /dev/null -- "$file" >/dev/null 2>&1
+    return $?
+  fi
+  return 0
 }
 
 # Resolve um caminho de arquivo (relativo ou absoluto) para absoluto,

@@ -36,6 +36,7 @@ Cada perfil possui:
 - [Troubleshooting](#troubleshooting)
 - [Segurança e assinatura de código](#segurança-e-assinatura-de-código)
 - [Desinstalação](#desinstalação)
+- [Histórico de versões](#histórico-de-versões)
 - [Licença](#licença)
 
 ---
@@ -382,6 +383,26 @@ aliases são preservados. Para remover tudo:
 ```bash
 ./uninstall.sh --purge
 ```
+
+## Histórico de versões
+
+### 1.1.0
+
+- **Novo comando `update`** — auto-atualiza a própria ferramenta baixando a
+  última versão do repositório público no GitHub (tarball HTTPS) e
+  reexecutando o `install.sh`, com backup e restauração automática em caso de
+  falha, e opção `--branch <nome>` para escolher a branch.
+- **Correção no `doctor`** — a validação do `profiles.json` usava
+  `plutil -lint`, que não valida JSON e reprovava qualquer arquivo válido (um
+  falso "JSON inválido", mesmo com o `profiles.json` íntegro). Agora usa
+  `plutil -convert`, que de fato entende JSON.
+
+### 1.0.0
+
+- Versão inicial: criação e gestão de perfis independentes do Claude Desktop
+  (`add`, `remove`, `rename`, `open`, `list`, `sync`, `doctor`, `repair`,
+  `export`, `import`, `status`), com bundles `.app` isolados, ícones
+  customizados e aliases de shell.
 
 ## Licença
 

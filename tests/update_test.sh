@@ -125,9 +125,11 @@ grep -q 'CP_VERSION="9.9.9"' "$home1/lib/common.sh" \
   || fail "o novo conteúdo (NEW_MARKER) não foi instalado em CP_HOME"
 pass "update_run instalou a nova versão em CP_HOME"
 
-grep -q '9.9.9' "$out1" || fail "update_run não reportou a nova versão (9.9.9)"
-grep -q '1.0.0' "$out1" || fail "update_run não reportou a versão anterior (1.0.0)"
-pass "update_run reportou a transição de versão (1.0.0 → 9.9.9)"
+# A versão "anterior" reportada é o CP_VERSION carregado (não um literal fixo,
+# para o teste não quebrar a cada bump de versão); a "nova" vem do tarball.
+grep -q '9.9.9' "$out1"        || fail "update_run não reportou a nova versão (9.9.9)"
+grep -q "$CP_VERSION" "$out1"  || fail "update_run não reportou a versão anterior (v$CP_VERSION)"
+pass "update_run reportou a transição de versão (v$CP_VERSION → 9.9.9)"
 
 rm -rf "$run1"
 unset CP_HOME CP_UPDATE_URL
