@@ -20,6 +20,11 @@ Cada perfil possui:
 - um `CLAUDE_CONFIG_DIR` isolado (configuração da CLI/app)
 - um alias de shell (ex: `claude-trabalho`)
 
+Há **dois tipos** de perfil: **full** (padrão), que duplica o Claude inteiro e
+fica independente dele, e **wrapper** (`--wrapper`), uma casca de poucos KB que
+abre o Claude original com os dados do perfil. Veja
+[Perfis full vs wrapper](#perfis-full-vs-wrapper).
+
 ---
 
 ## Índice
@@ -75,7 +80,11 @@ claude-profiler doctor
 
 ## Como funciona (arquitetura)
 
-Cada perfil é uma cópia **física e independente** do bundle original. O
+> Esta seção descreve o tipo **full**, que é o padrão. Perfis criados com
+> `--wrapper` funcionam de forma diferente (não duplicam nada e dependem do
+> Claude original) — veja [Perfis full vs wrapper](#perfis-full-vs-wrapper).
+
+Um perfil full é uma cópia **física e independente** do bundle original. O
 Claude.app original só é usado no momento da criação (ou de uma
 sincronização posterior via `sync`) — depois disso, o perfil não depende
 mais dele em tempo de execução.
@@ -127,10 +136,11 @@ suficiente para rodar localmente. Isso não é uma assinatura de
 distribuição — é só o necessário para o Gatekeeper permitir a execução
 local do app duplicado.
 
-Toda essa informação (id, nome, caminho do `.app`, diretório de
-configuração, ícone, versão, datas) fica registrada em `profiles.json`, a
-"fonte da verdade" usada por `list`, `status`, `doctor`, `repair` e
-`sync`.
+Toda essa informação (id, **tipo** — `full` ou `wrapper` —, nome, caminho do
+`.app`, diretório de configuração, ícone, versão, datas) fica registrada em
+`profiles.json`, a "fonte da verdade" usada por `list`, `status`, `doctor`,
+`repair`, `sync`, `rename`, `export` e `import`. Perfis criados antes do campo
+`type` são lidos como `full`.
 
 ## Criando perfis
 
@@ -138,6 +148,7 @@ configuração, ícone, versão, datas) fica registrada em `profiles.json`, a
 claude-profiler add Trabalho
 claude-profiler add "Cliente A"
 claude-profiler add Pessoal --icon ~/Icones/pessoal.png
+claude-profiler add "Cliente B" --wrapper   # casca leve, sem duplicar o Claude
 ```
 
 O nome informado é normalizado para Title Case e usado para derivar:
@@ -343,8 +354,8 @@ claude-profiler/
 │   ├── commands.sh           # roteador de comandos (cp_main)
 │   ├── metadata.sh           # CRUD de profiles.json
 │   ├── profile.sh            # add/remove/rename/open (orquestração)
-│   ├── bundle.sh             # duplicação/edição de bundles .app
-│   ├── launcher.sh           # geração do launcher dentro do bundle
+│   ├── bundle.sh             # duplicação de bundles .app e criação de cascas
+│   ├── launcher.sh           # geração dos launchers (full e casca)
 │   ├── alias.sh              # aliases de shell
 │   ├── icon.sh               # conversão/instalação de ícones
 │   ├── sync.sh                # recriação de todos os perfis
@@ -372,9 +383,13 @@ claude-profiler/
 
 **Obrigatórias** (todas nativas do macOS):
 `plutil`, `PlistBuddy` (`/usr/libexec/PlistBuddy`), `defaults`,
-`codesign`, `iconutil`, `osascript`, `zip`, `unzip`, `sips`
+`codesign`, `iconutil`, `osascript`, `open`, `pgrep`, `zip`, `unzip`, `sips`
 (usado internamente por `lib/icon.sh` para gerar iconsets), além de
 `curl` e `tar` (usados por `lib/update.sh` no comando `update`).
+
+`open` é o que permite a uma casca (`--wrapper`) abrir uma nova instância do
+Claude original; `pgrep` é usado pelo `status` para detectar perfis em
+execução.
 
 **Opcionais** (melhoram a experiência, mas nunca bloqueiam o
 funcionamento):
@@ -405,20 +420,33 @@ mantêm cache de ícones. `claude-profiler` já tenta atualizar isso
 automaticamente; se persistir, rode `killall Dock && killall Finder`.
 
 **Um perfil parou de abrir depois que o `.app` foi movido/renomeado no
-Finder** — o launcher resolve o binário local em tempo de execução a
-partir do próprio bundle, então isso normalmente continua funcionando.
-Se algo quebrar mesmo assim, rode `claude-profiler repair <nome>`.
+Finder** — em perfis **full**, o launcher resolve o binário local em tempo de
+execução a partir do próprio bundle, então isso normalmente continua
+funcionando. Se algo quebrar mesmo assim, rode `claude-profiler repair <nome>`.
+
+**Um perfil `--wrapper` parou de abrir** — a casca depende do Claude original:
+se `/Applications/Claude.app` foi removido ou movido, ela deixa de funcionar (o
+launcher exibe um alerta explicando). Reinstale o Claude Desktop e rode
+`claude-profiler repair <nome>`. Mover a própria casca no Finder não é
+problema; mover o Claude original é.
+
+**Um perfil `--wrapper` aparece como "Não" em EXECUTANDO mesmo aberto** — não
+deveria mais acontecer: como o processo em execução é o do Claude original, o
+`status` identifica cascas pelo `--user-data-dir` do perfil. Se ainda ocorrer,
+rode `claude-profiler doctor` para checar o launcher da casca.
 
 **`claude-profiler: command not found`** — abra um novo terminal (o
 `install.sh` só atualiza o `PATH` de sessões futuras) ou rode
 `source ~/.zshrc`.
 
 **Diagnóstico geral** — `claude-profiler doctor` verifica presença do
-Claude.app original, validade de `profiles.json`, launcher (e o binário
-local que ele referencia), ícones, permissões, codesign, diretórios de
-configuração, aliases e a variável `CLAUDE_CONFIG_DIR` de cada perfil,
-reportando
-`[ ok ]`, `[warn]` ou `[fail]` para cada item.
+Claude.app original, validade de `profiles.json`, ícones, permissões,
+codesign, diretórios de configuração, aliases e a variável
+`CLAUDE_CONFIG_DIR` de cada perfil, reportando `[ ok ]`, `[warn]` ou
+`[fail]` para cada item. A checagem do launcher se adapta ao tipo: em perfis
+**full** valida o binário local dentro do bundle; em perfis **wrapper** valida
+que a casca abre o Claude original via `open -n -a`. O tipo de cada perfil
+aparece ao lado do nome na saída.
 
 ## Segurança e assinatura de código
 
