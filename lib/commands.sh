@@ -23,6 +23,7 @@ Uso:
   claude-profiler export <nome> [destino.zip]
   claude-profiler import <arquivo.zip> [--force]
   claude-profiler status
+  claude-profiler update [--branch <nome>]
   claude-profiler version
   claude-profiler help
 
@@ -79,6 +80,9 @@ cp_main() {
     status)
       status_run
       status_summary
+      ;;
+    update)
+      update_run "$@"
       ;;
     version|--version|-v)
       printf 'claude-profiler v%s\n' "$CP_VERSION"

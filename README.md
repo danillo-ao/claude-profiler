@@ -29,6 +29,7 @@ Cada perfil possui:
 - [Criando perfis](#criando-perfis)
 - [Comandos](#comandos)
 - [Aliases de shell](#aliases-de-shell)
+- [Atualizando o claude-profiler](#atualizando-o-claude-profiler)
 - [Atualizando o Claude Desktop](#atualizando-o-claude-desktop)
 - [Estrutura do projeto](#estrutura-do-projeto)
 - [Dependências](#dependências)
@@ -170,6 +171,7 @@ claude-profiler repair [nome]
 claude-profiler export <nome> [destino.zip]
 claude-profiler import <arquivo.zip> [--force]
 claude-profiler status
+claude-profiler update [--branch <nome>]
 claude-profiler version
 claude-profiler help
 ```
@@ -199,6 +201,14 @@ claude-profiler help
   metadata de um perfil em um `.zip` portátil.
 - **`status`** — tabela com nome, versão, se está em execução, espaço em
   disco ocupado, e estado do bundle/configuração.
+- **`update`** — auto-atualiza a **própria ferramenta**, baixando a última
+  versão do repositório público no GitHub (via tarball HTTPS) e reexecutando
+  o `install.sh`, preservando perfis e configurações. `--branch <nome>`
+  (ou `-b`) escolhe a branch a baixar (padrão: `main`). Faz um backup da
+  instalação atual antes de reinstalar e o restaura se a reinstalação falhar.
+  Requer `curl` e `tar` (ambos nativos do macOS) e que o repositório seja
+  público. Não confundir com `sync`, que atualiza os bundles de perfil a
+  partir do Claude Desktop.
 
 ## Aliases de shell
 
@@ -212,6 +222,32 @@ Esse arquivo é importado automaticamente de `~/.zshrc` (entre marcadores
 `# >>> claude-profiler aliases >>>` / `<<<`) na primeira execução que
 precisar dele. Remover um perfil remove seu alias; renomear atualiza o
 alias correspondente.
+
+## Atualizando o claude-profiler
+
+Para trazer a **própria ferramenta** para a versão mais recente:
+
+```bash
+claude-profiler update
+```
+
+Isso baixa o código mais novo do repositório público no GitHub (via tarball
+HTTPS) e reexecuta o `install.sh`, preservando seus perfis, configurações e
+aliases. Ao final, é reportada a transição de versão (ex.: `v1.0.0 → v1.1.0`).
+
+Antes de reinstalar, é feito um backup da instalação atual; se a reinstalação
+falhar, o backup é restaurado automaticamente.
+
+Para atualizar a partir de uma branch específica (ex.: testar uma versão em
+desenvolvimento):
+
+```bash
+claude-profiler update --branch develop
+```
+
+Requer `curl` e `tar` (nativos do macOS). Atualizar a ferramenta **não** mexe
+nos seus perfis já criados nem no Claude Desktop — para isso, veja a seção
+seguinte.
 
 ## Atualizando o Claude Desktop
 
@@ -251,6 +287,7 @@ claude-profiler/
 │   ├── sync.sh                # recriação de todos os perfis
 │   ├── export.sh              # export para .zip
 │   ├── import.sh              # import de .zip
+│   ├── update.sh              # auto-atualização da ferramenta (comando update)
 │   ├── doctor.sh               # diagnóstico
 │   ├── repair.sh                # correção automática
 │   └── status.sh                # tabela de status
@@ -258,16 +295,20 @@ claude-profiler/
 │   ├── Info.plist            # esqueleto de referência (fallback do repair)
 │   ├── launcher.sh            # template do launcher (com marcadores)
 │   └── entitlements.plist     # entitlements usados no codesign ad-hoc
-└── assets/
-    └── icon_background.png    # fundo usado como base ao compor ícones
+├── assets/
+│   └── icon_background.png    # fundo usado como base ao compor ícones
+└── tests/
+    ├── icon_test.sh          # testes de lib/icon.sh
+    └── update_test.sh        # testes de lib/update.sh
 ```
 
 ## Dependências
 
 **Obrigatórias** (todas nativas do macOS):
 `plutil`, `PlistBuddy` (`/usr/libexec/PlistBuddy`), `defaults`,
-`codesign`, `iconutil`, `osascript`, `zip`, `unzip`, além de `sips`
-(usado internamente por `lib/icon.sh` para gerar iconsets).
+`codesign`, `iconutil`, `osascript`, `zip`, `unzip`, `sips`
+(usado internamente por `lib/icon.sh` para gerar iconsets), além de
+`curl` e `tar` (usados por `lib/update.sh` no comando `update`).
 
 **Opcionais** (melhoram a experiência, mas nunca bloqueiam o
 funcionamento):

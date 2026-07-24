@@ -39,3 +39,8 @@ tmp/
 # O seed versionado é profiles.example.json; o profiles.json
 # real é criado/mutado em runtime e não deve ser commitado.
 profiles.json
+
+# ─── Artefatos de processo / brainstorming (superpowers) ─
+# Specs de design geradas pelo fluxo de brainstorming; úteis
+# localmente, mas fora do repositório público.
+docs/superpowers/

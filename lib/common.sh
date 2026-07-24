@@ -19,6 +19,14 @@ CP_DB_FILE="$CP_HOME/profiles.json"
 
 CP_APPLICATIONS_DIR="/Applications"
 CP_ORIGINAL_APP="$CP_APPLICATIONS_DIR/Claude.app"
+
+# --- Auto-atualização (comando `update`) ------------------------------------
+# Repositório público de onde `update` baixa o tarball da última versão da
+# ferramenta, e a branch padrão. A URL final é montada em lib/update.sh; a
+# variável de ambiente CP_UPDATE_URL, se definida, tem precedência (hook de
+# teste / mirror).
+CP_REPO_SLUG="danillo-ao/claude-profiler"
+CP_UPDATE_BRANCH="main"
 CP_APP_SUPPORT_DIR="$HOME/Library/Application Support"
 CP_ALIASES_FILE="$HOME/.zshrc_claude_aliases"
 CP_ZSHRC="$HOME/.zshrc"
