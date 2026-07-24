@@ -1,0 +1,41 @@
+# ─── macOS ───────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+Icon?
+
+# ─── Editores / IDEs ─────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.netrwhist
+
+# ─── Arquivos temporários e backups ──────────────────────
+*.tmp
+*.temp
+*.bak
+*.orig
+*.log
+
+# ─── Artefatos gerados em runtime ────────────────────────
+# Iconsets/.icns e bundles .app são criados via mktemp ou em
+# /Applications, mas ignoramos aqui caso algum teste gere
+# saída dentro do repositório.
+*.iconset/
+build/
+dist/
+tmp/
+
+# ─── Ambiente local ──────────────────────────────────────
+.env
+.env.local
+
+# ─── Banco de perfis (dados reais do usuário) ────────────
+# O seed versionado é profiles.example.json; o profiles.json
+# real é criado/mutado em runtime e não deve ser commitado.
+profiles.json

@@ -1,0 +1,348 @@
+# claude-profiler
+
+Gerenciador de múltiplos perfis independentes do **Claude Desktop** no
+macOS. Cada perfil vira um aplicativo `.app` próprio, com ícone, dados e
+configuração isolados — visível e clicável no Dock como qualquer outro app.
+
+```
+Claude.app
+  ├── Claude Trabalho.app
+  ├── Claude Pessoal.app
+  ├── Claude ClienteA.app
+  └── Claude ClienteB.app
+```
+
+Cada perfil possui:
+
+- um nome próprio (em Title Case, ex: "Claude Trabalho")
+- um ícone (o padrão do Claude ou um customizado)
+- um `user-data-dir` isolado (perfil do Electron)
+- um `CLAUDE_CONFIG_DIR` isolado (configuração da CLI/app)
+- um alias de shell (ex: `claude-trabalho`)
+
+---
+
+## Índice
+
+- [Instalação](#instalação)
+- [Como funciona (arquitetura)](#como-funciona-arquitetura)
+- [Criando perfis](#criando-perfis)
+- [Comandos](#comandos)
+- [Aliases de shell](#aliases-de-shell)
+- [Atualizando o Claude Desktop](#atualizando-o-claude-desktop)
+- [Estrutura do projeto](#estrutura-do-projeto)
+- [Dependências](#dependências)
+- [Troubleshooting](#troubleshooting)
+- [Segurança e assinatura de código](#segurança-e-assinatura-de-código)
+- [Desinstalação](#desinstalação)
+- [Licença](#licença)
+
+---
+
+## Instalação
+
+Pré-requisitos: macOS, o [Claude Desktop](https://claude.ai/download) já
+instalado em `/Applications/Claude.app`, e bash (o `/bin/bash` nativo do
+macOS, versão 3.2, é suficiente).
+
+```bash
+git clone https://github.com/danillo-ao/claude-profiler.git
+cd claude-profiler
+make install
+# ou diretamente:
+./install.sh
+```
+
+O instalador:
+
+1. copia `claude-profiler`, `lib/`, `templates/` e `assets/` para
+   `~/.claude-profiler`;
+2. cria um `profiles.json` inicial em `~/.claude-profiler` (a partir do
+   seed `profiles.example.json`) se ainda não existir;
+3. cria um link simbólico para o executável em `/opt/homebrew/bin`,
+   `/usr/local/bin` ou `~/.local/bin` (o primeiro que já estiver no seu
+   `PATH`), adicionando esse diretório ao `PATH` em `~/.zshrc` se
+   necessário.
+
+Abra um novo terminal e confirme:
+
+```bash
+claude-profiler doctor
+```
+
+## Como funciona (arquitetura)
+
+Cada perfil é uma cópia **física e independente** do bundle original. O
+Claude.app original só é usado no momento da criação (ou de uma
+sincronização posterior via `sync`) — depois disso, o perfil não depende
+mais dele em tempo de execução.
+
+```bash
+cp -R "/Applications/Claude.app" "/Applications/Claude Trabalho.app"
+```
+
+Isso duplica ícone, `Info.plist`, frameworks, recursos **e o próprio
+binário Electron**. Dentro da cópia, o binário real é então renomeado e
+um pequeno *launcher* toma seu lugar:
+
+1. **O binário Electron duplicado** (`Contents/MacOS/Claude`) é renomeado
+   para um nome interno, por exemplo `Contents/MacOS/Claude-bin`,
+   permanecendo como uma cópia local, física, dentro do próprio bundle.
+
+2. **Um launcher em bash** (gerado a partir de `templates/launcher.sh`) é
+   instalado no lugar do nome original (`Contents/MacOS/Claude`). Ele
+   resolve o binário local em tempo de execução, a partir do próprio
+   caminho do bundle — nunca de um caminho fixo para
+   `/Applications/Claude.app`:
+
+   ```bash
+   SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+   exec "$SCRIPT_DIR/Claude-bin" \
+     --user-data-dir="$HOME/Library/Application Support/Claude-Trabalho/user-data" \
+     "$@"
+   ```
+
+   Como o binário é resolvido a partir do próprio bundle, o perfil
+   continua funcionando mesmo que `/Applications/Claude.app` seja movido,
+   renomeado, atualizado ou removido depois da criação — e mesmo que o
+   próprio `.app` do perfil seja movido/renomeado manualmente no Finder.
+
+O **`Info.plist`** duplicado **não é alterado** — `CFBundleName`,
+`CFBundleDisplayName` e `CFBundleIdentifier` permanecem exatamente como
+no Claude.app original. A única exceção é o arquivo de ícone (`.icns`),
+que é sobrescrito no lugar já apontado por `CFBundleIconFile` quando você
+usa `--icon`; nenhuma outra chave do Info.plist é tocada. Uma
+consequência prática dessa escolha é que todos os perfis compartilham o
+mesmo `CFBundleIdentifier` do Claude.app original — cada um continua
+sendo, no entanto, um arquivo `.app` distinto em `/Applications`, com seu
+próprio ícone, dados e configuração.
+
+Como a duplicação invalida a assinatura de código original da Anthropic,
+cada bundle é **reassinado ad-hoc** (`codesign --sign -`) com
+entitlements compatíveis com Electron (`templates/entitlements.plist`), o
+suficiente para rodar localmente. Isso não é uma assinatura de
+distribuição — é só o necessário para o Gatekeeper permitir a execução
+local do app duplicado.
+
+Toda essa informação (id, nome, caminho do `.app`, diretório de
+configuração, ícone, versão, datas) fica registrada em `profiles.json`, a
+"fonte da verdade" usada por `list`, `status`, `doctor`, `repair` e
+`sync`.
+
+## Criando perfis
+
+```bash
+claude-profiler add Trabalho
+claude-profiler add "Cliente A"
+claude-profiler add Pessoal --icon ~/Icones/pessoal.png
+```
+
+O nome informado é normalizado para Title Case e usado para derivar:
+
+| Convenção | Exemplo (`add "cliente a"`) |
+|---|---|
+| id interno | `cliente-a` |
+| nome de exibição | `Claude Cliente A` |
+| aplicativo | `/Applications/Claude Cliente A.app` |
+| configuração | `~/Library/Application Support/Claude-Cliente-A` |
+| alias de shell | `claude-cliente-a` |
+
+Depois de criado, o perfil aparece:
+
+- no Finder, em `/Applications`;
+- no Spotlight, com seu próprio nome;
+- no Dock, ao abrir o app ou arrastá-lo para lá — cada um com ícone e
+  identidade próprios (você não precisa usar `claude-profiler open` para
+  isso, é um `.app` normal).
+
+## Comandos
+
+```text
+claude-profiler list
+claude-profiler add <nome> [--icon arquivo.png] [--force]
+claude-profiler remove <nome> [--keep-config] [--yes]
+claude-profiler rename <antigo> <novo>
+claude-profiler open <nome> [-- args...]
+claude-profiler aliases
+claude-profiler sync
+claude-profiler doctor
+claude-profiler repair [nome]
+claude-profiler export <nome> [destino.zip]
+claude-profiler import <arquivo.zip> [--force]
+claude-profiler status
+claude-profiler version
+claude-profiler help
+```
+
+- **`list`** — lista id, nome, versão e caminho do `.app` de cada perfil.
+- **`add`** — cria um novo perfil (bundle, config, ícone opcional, entrada
+  em `profiles.json`, alias). `--icon` aceita `.icns`, `.png`, `.jpg` ou
+  `.svg`; `--force` recria o bundle se já existir.
+- **`remove`** — remove o `.app`, o alias e a entrada em `profiles.json`.
+  Pergunta antes de apagar também a configuração, a menos que
+  `--keep-config` (preserva) ou `--yes` (assume "sim" para tudo) seja
+  usado.
+- **`rename`** — move a configuração, recria o bundle com o novo nome/ícone
+  e atualiza o alias, preservando o histórico de conversas.
+- **`open`** — abre o `.app` do perfil (`open -a`), opcionalmente
+  repassando argumentos extras após `--`.
+- **`aliases`** — mostra os aliases atualmente definidos em
+  `~/.zshrc_claude_aliases`.
+- **`sync`** — recria **todos** os bundles a partir do
+  `/Applications/Claude.app` atual, preservando configuração, ícones e
+  aliases. Use depois de atualizar o Claude Desktop.
+- **`doctor`** — roda um diagnóstico completo (veja abaixo) e retorna
+  código de saída `0` (tudo ok), `1` (avisos) ou `2` (falhas).
+- **`repair`** — corrige automaticamente o que o `doctor` encontrar de
+  errado, para um perfil específico ou para todos.
+- **`export`** / **`import`** — empacota/restaura configuração, ícone e
+  metadata de um perfil em um `.zip` portátil.
+- **`status`** — tabela com nome, versão, se está em execução, espaço em
+  disco ocupado, e estado do bundle/configuração.
+
+## Aliases de shell
+
+Cada perfil ganha um alias em `~/.zshrc_claude_aliases`:
+
+```bash
+alias claude-trabalho='CLAUDE_CONFIG_DIR="$HOME/Library/Application Support/Claude-Trabalho" claude'
+```
+
+Esse arquivo é importado automaticamente de `~/.zshrc` (entre marcadores
+`# >>> claude-profiler aliases >>>` / `<<<`) na primeira execução que
+precisar dele. Remover um perfil remove seu alias; renomear atualiza o
+alias correspondente.
+
+## Atualizando o Claude Desktop
+
+Como cada perfil é uma cópia independente (com seu próprio binário
+Electron local), atualizar `/Applications/Claude.app` **não quebra** os
+perfis existentes — eles continuam rodando a versão com que foram
+criados. Para trazer os perfis para a versão mais nova depois de
+atualizar o Claude Desktop, rode:
+
+```bash
+claude-profiler sync
+```
+
+Isso recria todos os bundles de perfil a partir da nova versão do
+Claude.app original, preservando configuração, ícones e aliases.
+
+## Estrutura do projeto
+
+```
+claude-profiler/
+├── README.md
+├── LICENSE
+├── Makefile
+├── install.sh
+├── uninstall.sh
+├── claude-profiler          # executável principal (dispatcher)
+├── profiles.example.json    # seed do banco de perfis (copiado p/ profiles.json na instalação)
+├── lib/
+│   ├── common.sh             # constantes, logging, normalização de nomes
+│   ├── commands.sh           # roteador de comandos (cp_main)
+│   ├── metadata.sh           # CRUD de profiles.json
+│   ├── profile.sh            # add/remove/rename/open (orquestração)
+│   ├── bundle.sh             # duplicação/edição de bundles .app
+│   ├── launcher.sh           # geração do launcher dentro do bundle
+│   ├── alias.sh              # aliases de shell
+│   ├── icon.sh               # conversão/instalação de ícones
+│   ├── sync.sh                # recriação de todos os perfis
+│   ├── export.sh              # export para .zip
+│   ├── import.sh              # import de .zip
+│   ├── doctor.sh               # diagnóstico
+│   ├── repair.sh                # correção automática
+│   └── status.sh                # tabela de status
+├── templates/
+│   ├── Info.plist            # esqueleto de referência (fallback do repair)
+│   ├── launcher.sh            # template do launcher (com marcadores)
+│   └── entitlements.plist     # entitlements usados no codesign ad-hoc
+└── assets/
+    └── icon_background.png    # fundo usado como base ao compor ícones
+```
+
+## Dependências
+
+**Obrigatórias** (todas nativas do macOS):
+`plutil`, `PlistBuddy` (`/usr/libexec/PlistBuddy`), `defaults`,
+`codesign`, `iconutil`, `osascript`, `zip`, `unzip`, além de `sips`
+(usado internamente por `lib/icon.sh` para gerar iconsets).
+
+**Opcionais** (melhoram a experiência, mas nunca bloqueiam o
+funcionamento):
+
+- `jq` — validação extra de JSON no `doctor`.
+- `fileicon` (`brew install fileicon`) — aplica ícones customizados sem
+  precisar gerar `.icns` manualmente.
+- ImageMagick (`convert`/`magick`) — necessário apenas para converter
+  ícones `.svg`.
+
+Se uma dependência opcional estiver ausente, o `claude-profiler` degrada
+graciosamente (ex: ícone customizado é ignorado com aviso, mantendo o
+ícone padrão do Claude) em vez de falhar.
+
+## Troubleshooting
+
+**"Claude.app não encontrado"** — instale o Claude Desktop em
+`/Applications/Claude.app` antes de criar perfis.
+
+**O app duplicado não abre / macOS diz que está danificado** — rode
+`claude-profiler repair` (recodina o codesign ad-hoc). Na primeira
+execução de um app não assinado por um desenvolvedor identificado, o
+macOS pode pedir confirmação em Ajustes do Sistema → Privacidade e
+Segurança.
+
+**O ícone customizado não aparece imediatamente** — o Finder e o Dock
+mantêm cache de ícones. `claude-profiler` já tenta atualizar isso
+automaticamente; se persistir, rode `killall Dock && killall Finder`.
+
+**Um perfil parou de abrir depois que o `.app` foi movido/renomeado no
+Finder** — o launcher resolve o binário local em tempo de execução a
+partir do próprio bundle, então isso normalmente continua funcionando.
+Se algo quebrar mesmo assim, rode `claude-profiler repair <nome>`.
+
+**`claude-profiler: command not found`** — abra um novo terminal (o
+`install.sh` só atualiza o `PATH` de sessões futuras) ou rode
+`source ~/.zshrc`.
+
+**Diagnóstico geral** — `claude-profiler doctor` verifica presença do
+Claude.app original, validade de `profiles.json`, launcher (e o binário
+local que ele referencia), ícones, permissões, codesign, diretórios de
+configuração, aliases e a variável `CLAUDE_CONFIG_DIR` de cada perfil,
+reportando
+`[ ok ]`, `[warn]` ou `[fail]` para cada item.
+
+## Segurança e assinatura de código
+
+Os bundles de perfil são reassinados **ad-hoc** (`codesign --sign -`),
+não com um certificado de desenvolvedor da Apple. Isso é suficiente para
+rodar localmente na sua própria máquina, mas:
+
+- não deve ser usado para distribuir os `.app` gerados para terceiros;
+- pode exigir aprovação manual no Gatekeeper na primeira execução de cada
+  perfil;
+- caso o macOS reclame de assinatura inválida após alguma operação
+  manual no bundle, rode `claude-profiler repair`, que reaplica o
+  codesign ad-hoc.
+
+## Desinstalação
+
+```bash
+make uninstall
+# ou
+./uninstall.sh
+```
+
+Por padrão isso remove apenas a ferramenta (`~/.claude-profiler` e o link
+simbólico do executável) — os `.app` de perfil, suas configurações e os
+aliases são preservados. Para remover tudo:
+
+```bash
+./uninstall.sh --purge
+```
+
+## Licença
+
+MIT — veja [LICENSE](LICENSE). Este projeto não é afiliado à Anthropic;
+"Claude" é marca registrada da Anthropic, PBC.

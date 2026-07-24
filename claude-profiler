@@ -1,0 +1,59 @@
+#!/bin/bash
+#
+# claude-profiler — CLI de entrada.
+#
+# Este script apenas resolve o diretório real (seguindo symlinks, já que o
+# executável instalado em /usr/local/bin costuma ser um link simbólico),
+# carrega todos os módulos de lib/ e despacha para o roteador de comandos.
+#
+set -euo pipefail
+
+# --- Resolve o diretório real do script, seguindo symlinks -----------------
+cp_resolve_script_dir() {
+  local source="${BASH_SOURCE[0]}"
+  local dir
+  while [ -h "$source" ]; do
+    dir="$(cd -P "$(dirname "$source")" >/dev/null 2>&1 && pwd)"
+    source="$(readlink "$source")"
+    case "$source" in
+      /*) ;;
+      *) source="$dir/$source" ;;
+    esac
+  done
+  cd -P "$(dirname "$source")" >/dev/null 2>&1 && pwd
+}
+
+CP_SCRIPT_DIR="$(cp_resolve_script_dir)"
+export CP_SCRIPT_DIR
+
+# --- Carrega os módulos ------------------------------------------------------
+# shellcheck source=lib/common.sh
+source "$CP_SCRIPT_DIR/lib/common.sh"
+# shellcheck source=lib/metadata.sh
+source "$CP_SCRIPT_DIR/lib/metadata.sh"
+# shellcheck source=lib/icon.sh
+source "$CP_SCRIPT_DIR/lib/icon.sh"
+# shellcheck source=lib/alias.sh
+source "$CP_SCRIPT_DIR/lib/alias.sh"
+# shellcheck source=lib/launcher.sh
+source "$CP_SCRIPT_DIR/lib/launcher.sh"
+# shellcheck source=lib/bundle.sh
+source "$CP_SCRIPT_DIR/lib/bundle.sh"
+# shellcheck source=lib/profile.sh
+source "$CP_SCRIPT_DIR/lib/profile.sh"
+# shellcheck source=lib/sync.sh
+source "$CP_SCRIPT_DIR/lib/sync.sh"
+# shellcheck source=lib/status.sh
+source "$CP_SCRIPT_DIR/lib/status.sh"
+# shellcheck source=lib/doctor.sh
+source "$CP_SCRIPT_DIR/lib/doctor.sh"
+# shellcheck source=lib/repair.sh
+source "$CP_SCRIPT_DIR/lib/repair.sh"
+# shellcheck source=lib/export.sh
+source "$CP_SCRIPT_DIR/lib/export.sh"
+# shellcheck source=lib/import.sh
+source "$CP_SCRIPT_DIR/lib/import.sh"
+# shellcheck source=lib/commands.sh
+source "$CP_SCRIPT_DIR/lib/commands.sh"
+
+cp_main "$@"

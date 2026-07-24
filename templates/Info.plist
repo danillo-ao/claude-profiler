@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Esqueleto de referência para Info.plist de um bundle de perfil.
+
+  Na prática, lib/bundle.sh NÃO gera o Info.plist a partir deste template:
+  ele parte do Info.plist original (copiado junto com o resto do bundle do
+  Claude.app) e apenas sobrescreve as chaves relevantes com PlistBuddy, para
+  preservar todas as demais configurações específicas do Electron.
+
+  Por design, claude-profiler NÃO edita o Info.plist duplicado do
+  Claude.app (ver o comentário no topo de lib/bundle.sh): cada perfil
+  mantém o mesmo CFBundleName, CFBundleDisplayName e CFBundleIdentifier do
+  Claude.app original, intactos. A única exceção é o arquivo de ícone
+  (.icns), que lib/icon.sh sobrescreve no lugar já referenciado por
+  CFBundleIconFile — sem alterar essa chave nem qualquer outra.
+
+  Este template só é usado por lib/repair.sh (repair_restore_info_plist)
+  como ÚLTIMO RECURSO, quando o Info.plist de um perfil está corrompido/
+  ausente E o Claude.app original também não está mais disponível para
+  fornecer uma cópia fiel. Nesse cenário extremo, os valores de nome e
+  identificador viram placeholders genéricos — o usuário é avisado e deve
+  rodar 'claude-profiler sync' assim que o Claude.app original voltar a
+  existir, para restaurar os valores reais. Os marcadores
+  __EM_MAIUSCULAS__ são substituídos por lib/repair.sh antes da gravação.
+-->
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>__DISPLAY_NAME__</string>
+    <key>CFBundleDisplayName</key>
+    <string>__DISPLAY_NAME__</string>
+    <key>CFBundleIdentifier</key>
+    <string>__BUNDLE_ID__</string>
+    <key>CFBundleExecutable</key>
+    <string>__EXECUTABLE__</string>
+    <key>CFBundleIconFile</key>
+    <string>__ICON_FILE__</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>__VERSION__</string>
+    <key>CFBundleVersion</key>
+    <string>__VERSION__</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>10.13</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>Perfil gerado por claude-profiler</string>
+</dict>
+</plist>
