@@ -41,16 +41,22 @@ sync_run() {
 # Recria um único perfil preservando config/ícone/alias.
 sync_one() {
   local id="$1"
-  local name app config icon version
+  local name app config icon version type
 
   name="$(meta_get "$id" name)"
   app="$(meta_get "$id" app)"
   config="$(meta_get "$id" config)"
   icon="$(meta_get "$id" icon)"
+  type="$(meta_get "$id" type)"
 
   cp_ensure_dir "$config"
 
-  bundle_create "$app" "$config" "1" "$name" || return 1
+  # Perfis-casca são recriados como casca (não viram cópia completa).
+  if [ "$type" = "wrapper" ]; then
+    bundle_create_wrapper "$app" "$config" "1" "$name" || return 1
+  else
+    bundle_create "$app" "$config" "1" "$name" || return 1
+  fi
 
   if [ -n "$icon" ] && [ -f "$icon" ]; then
     # Reassina/registra de novo depois de trocar o ícone (ver comentário

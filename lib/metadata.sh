@@ -21,6 +21,7 @@ CP_METADATA_SH_LOADED=1
 
 # Arrays paralelos (índice = posição do perfil no arquivo).
 CP_META_ID=()
+CP_META_TYPE=()
 CP_META_NAME=()
 CP_META_APP=()
 CP_META_CONFIG=()
@@ -62,7 +63,7 @@ meta_parse() {
 
 # Carrega profiles.json para os arrays CP_META_*.
 meta_load() {
-  CP_META_ID=(); CP_META_NAME=(); CP_META_APP=(); CP_META_CONFIG=()
+  CP_META_ID=(); CP_META_TYPE=(); CP_META_NAME=(); CP_META_APP=(); CP_META_CONFIG=()
   CP_META_ICON=(); CP_META_VERSION=(); CP_META_CREATED=(); CP_META_SYNCED=()
 
   meta_init
@@ -71,6 +72,7 @@ meta_load() {
   while IFS=$'\t' read -r idx key val; do
     case "$key" in
       id)         CP_META_ID[$idx]="$val" ;;
+      type)       CP_META_TYPE[$idx]="$val" ;;
       name)       CP_META_NAME[$idx]="$val" ;;
       app)        CP_META_APP[$idx]="$val" ;;
       config)     CP_META_CONFIG[$idx]="$val" ;;
@@ -80,6 +82,15 @@ meta_load() {
       last_sync)  CP_META_SYNCED[$idx]="$val" ;;
     esac
   done < <(meta_parse)
+
+  # Retrocompatibilidade: perfis gravados antes do campo `type` (ou por um
+  # caminho que não o definiu) são tratados como "full".
+  local i
+  if [ "${#CP_META_ID[@]}" -gt 0 ]; then
+    for i in "${!CP_META_ID[@]}"; do
+      [ -n "${CP_META_TYPE[$i]:-}" ] || CP_META_TYPE[$i]="full"
+    done
+  fi
 }
 
 # Regrava profiles.json inteiro a partir dos arrays CP_META_* (atômico).
@@ -103,6 +114,7 @@ meta_write_all() {
         first=0
         printf '  {\n'
         printf '    "id": "%s",\n'         "$(cp_json_escape "${CP_META_ID[$i]}")"
+        printf '    "type": "%s",\n'       "$(cp_json_escape "${CP_META_TYPE[$i]:-full}")"
         printf '    "name": "%s",\n'       "$(cp_json_escape "${CP_META_NAME[$i]}")"
         printf '    "app": "%s",\n'        "$(cp_json_escape "${CP_META_APP[$i]}")"
         printf '    "config": "%s",\n'     "$(cp_json_escape "${CP_META_CONFIG[$i]}")"
@@ -154,6 +166,7 @@ meta_get() {
   idx="$(meta_find_index "$id")" || return 1
   case "$field" in
     id)         printf '%s' "${CP_META_ID[$idx]}" ;;
+    type)       printf '%s' "${CP_META_TYPE[$idx]:-full}" ;;
     name)       printf '%s' "${CP_META_NAME[$idx]}" ;;
     app)        printf '%s' "${CP_META_APP[$idx]}" ;;
     config)     printf '%s' "${CP_META_CONFIG[$idx]}" ;;
@@ -175,9 +188,11 @@ meta_list_ids() {
   done
 }
 
-# meta_add <id> <name> <app> <config> <icon> <version>
+# meta_add <id> <name> <app> <config> <icon> <version> [type]
+# `type` é opcional e assume "full" (perfil com bundle completo); "wrapper"
+# para perfis-casca que apontam para o binário original do Claude.
 meta_add() {
-  local id="$1" name="$2" app="$3" config="$4" icon="$5" version="$6"
+  local id="$1" name="$2" app="$3" config="$4" icon="$5" version="$6" type="${7:-full}"
   local now
   now="$(cp_now_iso)"
 
@@ -188,6 +203,7 @@ meta_add() {
 
   local n=${#CP_META_ID[@]}
   CP_META_ID[$n]="$id"
+  CP_META_TYPE[$n]="$type"
   CP_META_NAME[$n]="$name"
   CP_META_APP[$n]="$app"
   CP_META_CONFIG[$n]="$config"
@@ -206,6 +222,7 @@ meta_update_field() {
   idx="$(meta_find_index "$id")" || cp_die "Perfil '$id' não encontrado"
   case "$field" in
     id)         CP_META_ID[$idx]="$value" ;;
+    type)       CP_META_TYPE[$idx]="$value" ;;
     name)       CP_META_NAME[$idx]="$value" ;;
     app)        CP_META_APP[$idx]="$value" ;;
     config)     CP_META_CONFIG[$idx]="$value" ;;
@@ -223,7 +240,7 @@ meta_remove() {
   local id="$1" idx
   meta_load
   idx="$(meta_find_index "$id")" || cp_die "Perfil '$id' não encontrado"
-  unset 'CP_META_ID[idx]' 'CP_META_NAME[idx]' 'CP_META_APP[idx]' \
+  unset 'CP_META_ID[idx]' 'CP_META_TYPE[idx]' 'CP_META_NAME[idx]' 'CP_META_APP[idx]' \
         'CP_META_CONFIG[idx]' 'CP_META_ICON[idx]' 'CP_META_VERSION[idx]' \
         'CP_META_CREATED[idx]' 'CP_META_SYNCED[idx]'
   meta_write_all

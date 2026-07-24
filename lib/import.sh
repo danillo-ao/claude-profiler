@@ -34,10 +34,15 @@ import_run() {
   local metadata="$profile_dir/metadata.json"
   [ -f "$metadata" ] || cp_die "Arquivo de exportação inválido (metadata.json ausente)"
 
-  local id name
+  local id name type
   id="$(import_read_metadata_field "$metadata" id)"
   name="$(import_read_metadata_field "$metadata" name)"
   [ -n "$id" ] && [ -n "$name" ] || cp_die "metadata.json inválido"
+
+  # `type` só existe em exports gerados a partir da v1.2.0; exports antigos
+  # (sem o campo) são perfis full.
+  type="$(import_read_metadata_field "$metadata" type)"
+  [ -n "$type" ] || type="full"
 
   if meta_exists "$id" && [ "$force" != "1" ]; then
     cp_confirm "Perfil '$id' já existe. Sobrescrever?" || { cp_log_info "Importação cancelada."; rm -rf "$staging"; return 0; }
@@ -62,7 +67,13 @@ import_run() {
     bundle_remove "$(meta_get "$CP_CALC_ID" app)"
   fi
 
-  bundle_create "$CP_CALC_APP_PATH" "$CP_CALC_CONFIG_PATH" "1" "$CP_CALC_DISPLAY_NAME"
+  if [ "$type" = "wrapper" ]; then
+    bundle_create_wrapper "$CP_CALC_APP_PATH" "$CP_CALC_CONFIG_PATH" "1" "$CP_CALC_DISPLAY_NAME"
+    # Perfis casca usam sempre o ícone do Claude original (ver lib/bundle.sh).
+    icon_source=""
+  else
+    bundle_create "$CP_CALC_APP_PATH" "$CP_CALC_CONFIG_PATH" "1" "$CP_CALC_DISPLAY_NAME"
+  fi
 
   local icon_stored=""
   if [ -n "$icon_source" ]; then
@@ -80,9 +91,10 @@ import_run() {
     meta_update_field "$CP_CALC_ID" "config" "$CP_CALC_CONFIG_PATH"
     meta_update_field "$CP_CALC_ID" "version" "$version"
     [ -n "$icon_stored" ] && meta_update_field "$CP_CALC_ID" "icon" "$icon_stored"
+    meta_update_field "$CP_CALC_ID" "type" "$type"
     meta_update_field "$CP_CALC_ID" "last_sync" "$(cp_now_iso)"
   else
-    meta_add "$CP_CALC_ID" "$CP_CALC_DISPLAY_NAME" "$CP_CALC_APP_PATH" "$CP_CALC_CONFIG_PATH" "$icon_stored" "$version"
+    meta_add "$CP_CALC_ID" "$CP_CALC_DISPLAY_NAME" "$CP_CALC_APP_PATH" "$CP_CALC_CONFIG_PATH" "$icon_stored" "$version" "$type"
   fi
 
   alias_add "$CP_CALC_ID" "$CP_CALC_CONFIG_PATH"

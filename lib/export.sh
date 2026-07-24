@@ -17,12 +17,13 @@ export_run() {
   local id
   id="$(profile_resolve_id "$raw_name")" || cp_die "Perfil '$raw_name' não encontrado"
 
-  local name config icon version created
+  local name config icon version created type
   name="$(meta_get "$id" name)"
   config="$(meta_get "$id" config)"
   icon="$(meta_get "$id" icon)"
   version="$(meta_get "$id" version)"
   created="$(meta_get "$id" created_at)"
+  type="$(meta_get "$id" type)"
 
   [ -n "$dest" ] || dest="./${id}.claude-profiler.zip"
 
@@ -44,6 +45,7 @@ export_run() {
   {
     printf '{\n'
     printf '  "id": "%s",\n'         "$(cp_json_escape "$id")"
+    printf '  "type": "%s",\n'       "$(cp_json_escape "$type")"
     printf '  "name": "%s",\n'       "$(cp_json_escape "$name")"
     printf '  "version": "%s",\n'    "$(cp_json_escape "$version")"
     printf '  "created_at": "%s",\n' "$(cp_json_escape "$created")"

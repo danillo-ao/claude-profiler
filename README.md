@@ -27,6 +27,7 @@ Cada perfil possui:
 - [Instalação](#instalação)
 - [Como funciona (arquitetura)](#como-funciona-arquitetura)
 - [Criando perfis](#criando-perfis)
+- [Perfis full vs wrapper](#perfis-full-vs-wrapper)
 - [Comandos](#comandos)
 - [Aliases de shell](#aliases-de-shell)
 - [Atualizando o claude-profiler](#atualizando-o-claude-profiler)
@@ -157,11 +158,69 @@ Depois de criado, o perfil aparece:
   identidade próprios (você não precisa usar `claude-profiler open` para
   isso, é um `.app` normal).
 
+## Perfis full vs wrapper
+
+Existem dois tipos de perfil. O tipo fica registrado em `profiles.json` (campo
+`type`) e aparece nas colunas `TIPO` de `list` e `status`.
+
+**full** (padrão) — duplica o `Claude.app` inteiro, incluindo o binário
+Electron. É o modo descrito em [Como funciona](#como-funciona-arquitetura):
+pesado (~GB por perfil), porém **totalmente independente** do Claude original
+depois de criado.
+
+**wrapper** (`--wrapper`) — cria uma **casca** de poucos KB: um `.app` mínimo
+com `Info.plist` próprio e um launcher que abre uma **nova instância do Claude
+original** via LaunchServices, passando o `--user-data-dir` do perfil:
+
+```bash
+open -n -a "/Applications/Claude.app" --args --user-data-dir="<config>/user-data"
+```
+
+```bash
+claude-profiler add "Cliente B" --wrapper
+```
+
+| | full | wrapper |
+|---|---|---|
+| Espaço em disco | ~GB por perfil | poucos KB |
+| Como executa | cópia local do binário no próprio `.app` | `open -n -a` no Claude original |
+| Sobrevive a remover o Claude.app | sim | **não** |
+| Clicável em Applications/Dock | sim | sim |
+| Alias de shell e `--user-data-dir` | sim | sim |
+| Ícone customizado (`--icon`) | sim | **não** — usa sempre o ícone do Claude |
+
+Tudo o mais funciona igual: alias, `--user-data-dir`, `sync`, `repair`,
+`doctor`, `rename`, `remove`, `open`, `export` e `import` tratam os dois tipos
+corretamente — `sync`, `rename` e `import` recriam a casca como casca, nunca
+como cópia completa, e `status` detecta uma casca em execução pelo
+`--user-data-dir` do perfil (o processo é o do Claude original).
+
+**Limitações do modo wrapper** (consequência de apontar para o binário
+original):
+
+- O perfil **depende** do `/Applications/Claude.app` continuar instalado. Se o
+  Claude Desktop for removido, a casca deixa de abrir (o launcher exibe um
+  alerta explicando).
+- A casca tem nome e ícone próprios no Finder/Applications, mas, como o
+  processo em execução é o binário original, **a identidade exibida no Dock
+  durante a execução tende a ser a do Claude original** — diferente do modo
+  full, em que cada perfil roda seu próprio binário.
+- `--icon` **não se aplica** a perfis casca: a casca sempre usa o ícone do
+  Claude original. Se você passar `--icon` junto de `--wrapper`, a flag é
+  ignorada com um aviso. Se o ícone do Claude não existir como `.icns` solto
+  (apenas dentro do `Assets.car`), a casca fica com o ícone genérico do macOS.
+- Como o app é lançado pelo LaunchServices, variáveis de ambiente definidas no
+  launcher não chegam ao app: o isolamento vem do `--user-data-dir`. O
+  `CLAUDE_CONFIG_DIR` continua sendo definido pelo alias de shell, para a CLI.
+
+Use **wrapper** quando quiser muitos perfis sem gastar dezenas de GB; use
+**full** quando quiser isolamento total e independência do Claude original.
+
 ## Comandos
 
 ```text
 claude-profiler list
-claude-profiler add <nome> [--icon arquivo.png] [--force]
+claude-profiler add <nome> [--icon arquivo.png] [--force] [--wrapper]
 claude-profiler remove <nome> [--keep-config] [--yes]
 claude-profiler rename <antigo> <novo>
 claude-profiler open <nome> [-- args...]
@@ -180,7 +239,10 @@ claude-profiler help
 - **`list`** — lista id, nome, versão e caminho do `.app` de cada perfil.
 - **`add`** — cria um novo perfil (bundle, config, ícone opcional, entrada
   em `profiles.json`, alias). `--icon` aceita `.icns`, `.png`, `.jpg` ou
-  `.svg`; `--force` recria o bundle se já existir.
+  `.svg`; `--force` recria o bundle se já existir; `--wrapper` cria um perfil
+  **casca** em vez de duplicar todo o Claude (veja
+  [Perfis full vs wrapper](#perfis-full-vs-wrapper)). `--icon` não se aplica a
+  perfis `--wrapper` (a casca usa sempre o ícone do Claude original).
 - **`remove`** — remove o `.app`, o alias e a entrada em `profiles.json`.
   Pergunta antes de apagar também a configuração, a menos que
   `--keep-config` (preserva) ou `--yes` (assume "sim" para tudo) seja
@@ -293,14 +355,17 @@ claude-profiler/
 │   ├── repair.sh                # correção automática
 │   └── status.sh                # tabela de status
 ├── templates/
-│   ├── Info.plist            # esqueleto de referência (fallback do repair)
-│   ├── launcher.sh            # template do launcher (com marcadores)
+│   ├── Info.plist            # Info.plist da casca (e fallback do repair)
+│   ├── launcher.sh            # template do launcher (perfil full)
+│   ├── launcher-wrapper.sh    # template do launcher-casca (--wrapper)
 │   └── entitlements.plist     # entitlements usados no codesign ad-hoc
 ├── assets/
 │   └── icon_background.png    # fundo usado como base ao compor ícones
 └── tests/
     ├── icon_test.sh          # testes de lib/icon.sh
-    └── update_test.sh        # testes de lib/update.sh
+    ├── json_valid_test.sh    # testes da validação de JSON
+    ├── update_test.sh        # testes de lib/update.sh
+    └── wrapper_test.sh       # testes do modo wrapper (--wrapper)
 ```
 
 ## Dependências
@@ -385,6 +450,24 @@ aliases são preservados. Para remover tudo:
 ```
 
 ## Histórico de versões
+
+### 1.2.0
+
+- **Nova flag `add --wrapper`** — cria perfis **casca**: um `.app` de poucos KB
+  que abre uma nova instância do Claude original via
+  `open -n -a ... --args --user-data-dir=...`, sem duplicar o bundle inteiro.
+  Continua clicável em Applications/Dock e com alias de shell. A casca usa
+  sempre o ícone do Claude original (`--icon` não se aplica e é ignorado com
+  aviso). Veja [Perfis full vs wrapper](#perfis-full-vs-wrapper).
+- **Novo campo `type` em `profiles.json`** (`full` | `wrapper`), exibido nas
+  colunas `TIPO` de `list` e `status`. Retrocompatível: perfis existentes sem o
+  campo são tratados como `full`.
+- `sync`, `repair`, `doctor`, `rename`, `remove`, `open`, `export` e `import`
+  passaram a tratar os dois tipos corretamente: cascas são recriadas como
+  cascas (inclusive ao importar), o `doctor` valida o Claude original em vez de
+  uma cópia local, e o `status` detecta uma casca em execução pelo
+  `--user-data-dir` do perfil — antes uma casca em execução aparecia sempre
+  como parada, já que o processo é o do Claude original.
 
 ### 1.1.0
 

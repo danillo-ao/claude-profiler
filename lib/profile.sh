@@ -5,9 +5,13 @@
 [ -n "${CP_PROFILE_SH_LOADED:-}" ] && return 0
 CP_PROFILE_SH_LOADED=1
 
-# profile_add <nome_bruto> [--icon <arquivo>] [--force]
+# profile_add <nome_bruto> [--icon <arquivo>] [--force] [--wrapper]
+#
+# --wrapper cria um perfil-CASCA: em vez de duplicar todo o bundle do Claude,
+# gera um .app mínimo que executa o binário ORIGINAL com o --user-data-dir e o
+# CLAUDE_CONFIG_DIR do perfil (ver lib/bundle.sh, bundle_create_wrapper).
 profile_add() {
-  local raw_name="" icon_source="" force=0
+  local raw_name="" icon_source="" force=0 wrapper=0
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -20,6 +24,10 @@ profile_add() {
         ;;
       --force)
         force=1
+        shift
+        ;;
+      --wrapper)
+        wrapper=1
         shift
         ;;
       -*)
@@ -36,7 +44,18 @@ profile_add() {
     esac
   done
 
-  [ -n "$raw_name" ] || cp_die "Uso: claude-profiler add <nome> [--icon arquivo.png]"
+  [ -n "$raw_name" ] || cp_die "Uso: claude-profiler add <nome> [--icon arquivo.png] [--force] [--wrapper]"
+
+  local profile_type="full"
+  [ "$wrapper" = "1" ] && profile_type="wrapper"
+
+  # Perfis-casca usam sempre o ícone do Claude original: não faz sentido
+  # instalar um ícone customizado num bundle que é só um atalho para o app
+  # original. A flag é aceita e ignorada (com aviso), em vez de virar erro.
+  if [ "$profile_type" = "wrapper" ] && [ -n "$icon_source" ]; then
+    cp_log_warn "--icon é ignorado em perfis --wrapper: a casca usa sempre o ícone do Claude original."
+    icon_source=""
+  fi
 
   bundle_require_original
   cp_calc_names "$raw_name"
@@ -47,7 +66,11 @@ profile_add() {
 
   cp_ensure_dir "$CP_CALC_CONFIG_PATH"
 
-  bundle_create "$CP_CALC_APP_PATH" "$CP_CALC_CONFIG_PATH" "$force" "$CP_CALC_DISPLAY_NAME"
+  if [ "$profile_type" = "wrapper" ]; then
+    bundle_create_wrapper "$CP_CALC_APP_PATH" "$CP_CALC_CONFIG_PATH" "$force" "$CP_CALC_DISPLAY_NAME"
+  else
+    bundle_create "$CP_CALC_APP_PATH" "$CP_CALC_CONFIG_PATH" "$force" "$CP_CALC_DISPLAY_NAME"
+  fi
 
   local icon_stored=""
   if [ -n "$icon_source" ]; then
@@ -69,17 +92,23 @@ profile_add() {
     meta_update_field "$CP_CALC_ID" "config" "$CP_CALC_CONFIG_PATH"
     meta_update_field "$CP_CALC_ID" "version" "$version"
     [ -n "$icon_stored" ] && meta_update_field "$CP_CALC_ID" "icon" "$icon_stored"
+    meta_update_field "$CP_CALC_ID" "type" "$profile_type"
     meta_update_field "$CP_CALC_ID" "last_sync" "$(cp_now_iso)"
   else
-    meta_add "$CP_CALC_ID" "$CP_CALC_DISPLAY_NAME" "$CP_CALC_APP_PATH" "$CP_CALC_CONFIG_PATH" "$icon_stored" "$version"
+    meta_add "$CP_CALC_ID" "$CP_CALC_DISPLAY_NAME" "$CP_CALC_APP_PATH" "$CP_CALC_CONFIG_PATH" "$icon_stored" "$version" "$profile_type"
   fi
 
   alias_add "$CP_CALC_ID" "$CP_CALC_CONFIG_PATH"
 
   cp_log_success "Perfil '$CP_CALC_DISPLAY_NAME' criado."
+  printf '  Tipo:   %s\n' "$profile_type"
   printf '  App:    %s\n' "$CP_CALC_APP_PATH"
   printf '  Config: %s\n' "$CP_CALC_CONFIG_PATH"
   printf '  Alias:  %s\n' "$CP_CALC_ALIAS_NAME"
+  if [ "$profile_type" = "wrapper" ]; then
+    printf '  Nota:   casca leve — executa o binário original em %s.\n' "$CP_ORIGINAL_APP"
+    printf '          Se o Claude Desktop for removido, este perfil deixa de abrir.\n'
+  fi
   if [ -n "$icon_stored" ]; then
     printf '  Dica: se o novo ícone não aparecer de imediato no Finder/Dock,\n'
     printf '        rode: killall Finder; killall Dock\n'
@@ -147,11 +176,12 @@ profile_rename() {
   local old_id
   old_id="$(profile_resolve_id "$raw_old")" || cp_die "Perfil '$raw_old' não encontrado"
 
-  local old_app old_config old_icon old_version
+  local old_app old_config old_icon old_version old_type
   old_app="$(meta_get "$old_id" app)"
   old_config="$(meta_get "$old_id" config)"
   old_icon="$(meta_get "$old_id" icon)"
   old_version="$(meta_get "$old_id" version)"
+  old_type="$(meta_get "$old_id" type)"
 
   cp_calc_names "$raw_new"
   if meta_exists "$CP_CALC_ID"; then
@@ -165,7 +195,11 @@ profile_rename() {
     mv "$old_config" "$CP_CALC_CONFIG_PATH"
   fi
 
-  bundle_create "$CP_CALC_APP_PATH" "$CP_CALC_CONFIG_PATH" "1" "$CP_CALC_DISPLAY_NAME"
+  if [ "$old_type" = "wrapper" ]; then
+    bundle_create_wrapper "$CP_CALC_APP_PATH" "$CP_CALC_CONFIG_PATH" "1" "$CP_CALC_DISPLAY_NAME"
+  else
+    bundle_create "$CP_CALC_APP_PATH" "$CP_CALC_CONFIG_PATH" "1" "$CP_CALC_DISPLAY_NAME"
+  fi
   if [ -n "$old_icon" ] && [ -f "$old_icon" ]; then
     icon_install "$CP_CALC_APP_PATH" "$old_icon"
     bundle_codesign "$CP_CALC_APP_PATH" || true
@@ -175,6 +209,7 @@ profile_rename() {
   meta_rename "$old_id" "$CP_CALC_ID" "$CP_CALC_DISPLAY_NAME" "$CP_CALC_APP_PATH" "$CP_CALC_CONFIG_PATH"
   meta_update_field "$CP_CALC_ID" "icon" "$old_icon"
   meta_update_field "$CP_CALC_ID" "version" "$old_version"
+  meta_update_field "$CP_CALC_ID" "type" "$old_type"
 
   alias_rename "$old_id" "$CP_CALC_ID" "$CP_CALC_CONFIG_PATH"
 
@@ -210,9 +245,10 @@ profile_list() {
 
   meta_load
   local i
-  printf '%-16s %-26s %-8s %s\n' "ID" "NOME" "VERSÃO" "APP"
+  printf '%-16s %-8s %-26s %-8s %s\n' "ID" "TIPO" "NOME" "VERSÃO" "APP"
   for i in "${!CP_META_ID[@]}"; do
-    printf '%-16s %-26s %-8s %s\n' \
-      "${CP_META_ID[$i]}" "${CP_META_NAME[$i]}" "${CP_META_VERSION[$i]}" "${CP_META_APP[$i]}"
+    printf '%-16s %-8s %-26s %-8s %s\n' \
+      "${CP_META_ID[$i]}" "${CP_META_TYPE[$i]:-full}" "${CP_META_NAME[$i]}" \
+      "${CP_META_VERSION[$i]}" "${CP_META_APP[$i]}"
   done
 }

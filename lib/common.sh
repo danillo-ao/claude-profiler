@@ -8,7 +8,7 @@
 [ -n "${CP_COMMON_SH_LOADED:-}" ] && return 0
 CP_COMMON_SH_LOADED=1
 
-CP_VERSION="1.1.0"
+CP_VERSION="1.2.0"
 
 # --- Diretórios e caminhos padrão -------------------------------------------
 CP_HOME="${CP_HOME:-$HOME/.claude-profiler}"
@@ -17,7 +17,9 @@ CP_TEMPLATES_DIR="${CP_SCRIPT_DIR:-$CP_HOME}/templates"
 CP_ASSETS_DIR="${CP_SCRIPT_DIR:-$CP_HOME}/assets"
 CP_DB_FILE="$CP_HOME/profiles.json"
 
-CP_APPLICATIONS_DIR="/Applications"
+# CP_APPLICATIONS_DIR é sobrescrevível por ambiente (mesmo padrão de CP_HOME)
+# para permitir testes end-to-end em sandbox, sem escrever no /Applications real.
+CP_APPLICATIONS_DIR="${CP_APPLICATIONS_DIR:-/Applications}"
 CP_ORIGINAL_APP="$CP_APPLICATIONS_DIR/Claude.app"
 
 # --- Auto-atualização (comando `update`) ------------------------------------
@@ -252,6 +254,29 @@ cp_human_size() {
 cp_is_running() {
   local app_path="$1"
   pgrep -f "${app_path}/Contents/MacOS/" >/dev/null 2>&1
+}
+
+# cp_is_profile_running <app_path> <type> <user_data_dir>
+#
+# Verifica se um PERFIL está em execução, respeitando o tipo:
+#   - full:    o processo roda a partir do próprio bundle, então basta o
+#              caminho do .app (cp_is_running).
+#   - wrapper: o processo é o binário ORIGINAL do Claude (o bundle da casca é
+#              só um atalho e sai logo após lançar), então procurar pelo
+#              caminho do .app NUNCA encontraria nada. A identificação é feita
+#              pelo --user-data-dir exclusivo do perfil, que é justamente o
+#              que a casca passa ao app.
+cp_is_profile_running() {
+  local app_path="$1"
+  local type="${2:-full}"
+  local user_data_dir="${3:-}"
+
+  if [ "$type" = "wrapper" ]; then
+    [ -n "$user_data_dir" ] || return 1
+    pgrep -f -- "--user-data-dir=${user_data_dir}" >/dev/null 2>&1
+  else
+    cp_is_running "$app_path"
+  fi
 }
 
 # Garante que um diretório exista.

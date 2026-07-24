@@ -38,6 +38,45 @@ launcher_write() {
   chmod 755 "$dest"
 }
 
+# launcher_write_wrapper <destino> <claude_app_original> <config_dir> <user_data_dir> <nome_perfil>
+#
+# Variante para perfis-casca (--wrapper): o launcher gerado abre uma NOVA
+# instância do Claude ORIGINAL via `open -n -a`, em vez de rodar uma cópia
+# local do binário. Usa o template templates/launcher-wrapper.sh.
+launcher_write_wrapper() {
+  local dest="$1"
+  local original_app="$2"
+  local config_dir="$3"
+  local user_data_dir="$4"
+  local profile_name="$5"
+  local template="$CP_TEMPLATES_DIR/launcher-wrapper.sh"
+
+  [ -f "$template" ] || cp_die "Template de launcher-wrapper não encontrado: $template"
+
+  sed \
+    -e "s|__ORIGINAL_APP__|${original_app}|g" \
+    -e "s|__CONFIG_DIR__|${config_dir}|g" \
+    -e "s|__USER_DATA_DIR__|${user_data_dir}|g" \
+    -e "s|__PROFILE_NAME__|${profile_name}|g" \
+    "$template" > "$dest"
+
+  chmod 755 "$dest"
+}
+
+# Verifica se um launcher-casca instalado é válido: existe, é executável,
+# aponta para o Claude.app original esperado e usa `open -n -a` (nova
+# instância). Espelha launcher_check, mas para o modo wrapper.
+launcher_check_wrapper() {
+  local launcher_path="$1"
+  local expected_original_app="$2"
+
+  [ -f "$launcher_path" ] || return 1
+  [ -x "$launcher_path" ] || return 1
+  grep -qF "ORIGINAL_APP=\"${expected_original_app}\"" "$launcher_path" 2>/dev/null || return 1
+  grep -q 'open -n -a' "$launcher_path" 2>/dev/null || return 1
+  [ -d "$expected_original_app" ]
+}
+
 # Verifica se um launcher instalado é válido: existe, é executável, aponta
 # (via SCRIPT_DIR relativo) para o nome de binário local esperado, e esse
 # binário local de fato existe ao lado dele dentro do bundle.

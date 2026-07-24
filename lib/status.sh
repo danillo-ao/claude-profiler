@@ -9,8 +9,8 @@ status_run() {
   local count
   count="$(meta_count)"
 
-  printf '%s%-14s %-24s %-10s %-10s %-8s %s%s\n' \
-    "$CP_COLOR_BOLD" "NOME" "VERSÃO" "EXECUTANDO" "ESPAÇO" "BUNDLE" "CONFIGURAÇÃO" "$CP_COLOR_RESET"
+  printf '%s%-14s %-8s %-24s %-10s %-10s %-8s %s%s\n' \
+    "$CP_COLOR_BOLD" "NOME" "TIPO" "VERSÃO" "EXECUTANDO" "ESPAÇO" "BUNDLE" "CONFIGURAÇÃO" "$CP_COLOR_RESET"
 
   if [ "$count" -eq 0 ]; then
     printf 'Nenhum perfil cadastrado.\n'
@@ -25,9 +25,10 @@ status_run() {
     local app="${CP_META_APP[$i]}"
     local config="${CP_META_CONFIG[$i]}"
     local version="${CP_META_VERSION[$i]}"
+    local type="${CP_META_TYPE[$i]:-full}"
 
     local running="Não"
-    cp_is_running "$app" && running="Sim"
+    cp_is_profile_running "$app" "$type" "$config/user-data" && running="Sim"
 
     local size
     size="$(cp_human_size "$app")"
@@ -38,8 +39,8 @@ status_run() {
     local config_status="ausente"
     [ -d "$config" ] && config_status="ok"
 
-    printf '%-14s %-24s %-10s %-10s %-8s %s (%s)\n' \
-      "$name" "$version" "$running" "$size" "$bundle_status" "$config" "$config_status"
+    printf '%-14s %-8s %-24s %-10s %-10s %-8s %s (%s)\n' \
+      "$name" "$type" "$version" "$running" "$size" "$bundle_status" "$config" "$config_status"
   done
 }
 

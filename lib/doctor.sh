@@ -139,8 +139,9 @@ doctor_check_profiles() {
     local app="${CP_META_APP[$i]}"
     local config="${CP_META_CONFIG[$i]}"
     local icon="${CP_META_ICON[$i]}"
+    local type="${CP_META_TYPE[$i]:-full}"
 
-    printf ' %s%s%s\n' "$CP_COLOR_BOLD" "$name" "$CP_COLOR_RESET"
+    printf ' %s%s%s (%s)\n' "$CP_COLOR_BOLD" "$name" "$CP_COLOR_RESET" "$type"
 
     if [ -d "$app" ]; then
       doctor_ok "bundle presente: $app"
@@ -149,24 +150,45 @@ doctor_check_profiles() {
       continue
     fi
 
-    local exec_name real_binary_name launcher
+    local exec_name launcher
     exec_name="$(bundle_executable_name "$app")"
-    real_binary_name="${exec_name}${bundle_real_binary_suffix}"
     launcher="$app/Contents/MacOS/$exec_name"
 
-    if launcher_check "$launcher" "$real_binary_name"; then
-      doctor_ok "launcher válido (encaminha para a cópia local '$real_binary_name', não para o Claude.app original)"
+    if [ "$type" = "wrapper" ]; then
+      # Perfil-casca: o launcher abre o Claude ORIGINAL via `open -n -a`, e
+      # NÃO existe cópia local do Electron dentro do bundle.
+      if [ -d "$CP_ORIGINAL_APP" ]; then
+        doctor_ok "Claude.app original presente: $CP_ORIGINAL_APP"
+      else
+        doctor_fail "Claude.app original ausente ($CP_ORIGINAL_APP) — perfis-casca não abrem sem ele"
+      fi
+
+      if launcher_check_wrapper "$launcher" "$CP_ORIGINAL_APP"; then
+        doctor_ok "launcher-casca válido (abre o Claude original via 'open -n -a')"
+      else
+        doctor_fail "launcher-casca ausente/inválido em $launcher, ou não aponta para $CP_ORIGINAL_APP"
+      fi
     else
-      doctor_fail "launcher ausente/inválido em $launcher, ou binário local '$real_binary_name' ausente"
+      local real_binary_name
+      real_binary_name="${exec_name}${bundle_real_binary_suffix}"
+      if launcher_check "$launcher" "$real_binary_name"; then
+        doctor_ok "launcher válido (encaminha para a cópia local '$real_binary_name', não para o Claude.app original)"
+      else
+        doctor_fail "launcher ausente/inválido em $launcher, ou binário local '$real_binary_name' ausente"
+      fi
     fi
 
-    # Observação: o CFBundleIdentifier NÃO é alterado por design (ver
-    # lib/bundle.sh) — todos os perfis compartilham o mesmo identifier do
-    # Claude.app original, então não há verificação de unicidade aqui.
+    # Em perfis full o CFBundleIdentifier NÃO é alterado por design (ver
+    # lib/bundle.sh) — todos herdam o identifier do Claude.app original. Já a
+    # casca tem Info.plist próprio, com identifier exclusivo do perfil.
     local bid
     bid="$(bundle_identifier "$app")"
     if [ -n "$bid" ]; then
-      doctor_ok "bundle id (herdado do Claude.app original, por design): $bid"
+      if [ "$type" = "wrapper" ]; then
+        doctor_ok "bundle id (próprio da casca): $bid"
+      else
+        doctor_ok "bundle id (herdado do Claude.app original, por design): $bid"
+      fi
     else
       doctor_warn "não foi possível ler CFBundleIdentifier"
     fi

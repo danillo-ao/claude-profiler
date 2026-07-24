@@ -166,6 +166,86 @@ bundle_create() {
   cp_log_success "Bundle criado: $app_path"
 }
 
+# Gera o Info.plist de uma casca (wrapper) a partir de templates/Info.plist.
+bundle_write_wrapper_plist() {
+  local app_path="$1" display_name="$2" bundle_id="$3" exec_name="$4" icon_file="$5" version="$6"
+  local template="$CP_TEMPLATES_DIR/Info.plist"
+  [ -f "$template" ] || cp_die "Template Info.plist ausente: $template"
+  sed \
+    -e "s|__DISPLAY_NAME__|${display_name}|g" \
+    -e "s|__BUNDLE_ID__|${bundle_id}|g" \
+    -e "s|__EXECUTABLE__|${exec_name}|g" \
+    -e "s|__ICON_FILE__|${icon_file}|g" \
+    -e "s|__VERSION__|${version}|g" \
+    "$template" > "$app_path/Contents/Info.plist"
+}
+
+# bundle_create_wrapper <app_path> <config_dir> <force:0|1> [display_name]
+#
+# Cria um perfil-CASCA (--wrapper): um .app mínimo (Info.plist + launcher de
+# poucos KB, sem cópia do Electron) que executa DIRETAMENTE o binário ORIGINAL
+# do Claude. Ao contrário de bundle_create, o perfil-casca depende do
+# /Applications/Claude.app original continuar existindo em tempo de execução.
+bundle_create_wrapper() {
+  local app_path="$1"
+  local config_dir="$2"
+  local force="${3:-0}"
+  local display_name="${4:-$(basename "$app_path" .app)}"
+
+  bundle_require_original
+
+  if [ -d "$app_path" ]; then
+    if [ "$force" = "1" ]; then
+      rm -rf "$app_path"
+    else
+      cp_die "Já existe um bundle em '$app_path'. Use 'claude-profiler remove' primeiro ou 'sync' para recriar."
+    fi
+  fi
+
+  local exec_name version icon_file original_binary
+  exec_name="$(bundle_executable_name "$CP_ORIGINAL_APP")"
+  version="$(bundle_version "$CP_ORIGINAL_APP")"
+  icon_file="$(icon_bundle_icon_file "$CP_ORIGINAL_APP" 2>/dev/null || printf '')"
+  original_binary="$CP_ORIGINAL_APP/Contents/MacOS/$exec_name"
+
+  [ -x "$original_binary" ] || cp_die "Binário original do Claude não encontrado em $original_binary"
+
+  cp_log_info "Criando casca (wrapper) -> $(basename "$app_path") ..."
+  # Nota: o launcher abre o Claude via `open -n -a "$CP_ORIGINAL_APP"`; o
+  # caminho do binário acima só é validado para falhar cedo se o app original
+  # estiver quebrado.
+  cp_ensure_dir "$app_path/Contents/MacOS"
+  cp_ensure_dir "$app_path/Contents/Resources"
+
+  # Ícone: a casca usa SEMPRE o ícone do Claude original — copia só o .icns
+  # (poucos KB), se existir como arquivo solto. Se o ícone só existir dentro do
+  # Assets.car, a casca fica com ícone genérico. Perfis-casca não aceitam
+  # ícone customizado (--icon é ignorado em modo wrapper).
+  local installed_icon_file=""
+  if [ -n "$icon_file" ] && [ -f "$CP_ORIGINAL_APP/Contents/Resources/$icon_file" ]; then
+    cp "$CP_ORIGINAL_APP/Contents/Resources/$icon_file" "$app_path/Contents/Resources/$icon_file"
+    installed_icon_file="$icon_file"
+  else
+    cp_log_warn "Ícone .icns do Claude original não encontrado; a casca usará o ícone genérico do macOS."
+  fi
+
+  # Info.plist com identidade PRÓPRIA (nome do perfil, bundle id único), mas
+  # versão e ícone herdados do Claude original.
+  local bundle_id
+  bundle_id="com.claude-profiler.$(cp_slugify "$(basename "$app_path" .app)")"
+  bundle_write_wrapper_plist "$app_path" "$display_name" "$bundle_id" "$exec_name" "$installed_icon_file" "$version"
+
+  # Launcher-casca: abre uma NOVA instância do Claude ORIGINAL via open -n -a.
+  local launcher_path="$app_path/Contents/MacOS/$exec_name"
+  local user_data_dir="$config_dir/user-data"
+  launcher_write_wrapper "$launcher_path" "$CP_ORIGINAL_APP" "$config_dir" "$user_data_dir" "$display_name"
+
+  bundle_codesign "$app_path" || true
+  bundle_register "$app_path"
+
+  cp_log_success "Casca criada: $app_path"
+}
+
 # Remove um bundle de perfil do disco.
 bundle_remove() {
   local app_path="$1"

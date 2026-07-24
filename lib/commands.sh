@@ -12,7 +12,7 @@ Gerenciador de múltiplos perfis independentes do Claude Desktop no macOS.
 
 Uso:
   claude-profiler list
-  claude-profiler add <nome> [--icon arquivo.png] [--force]
+  claude-profiler add <nome> [--icon arquivo.png] [--force] [--wrapper]
   claude-profiler remove <nome> [--keep-config] [--yes]
   claude-profiler rename <antigo> <novo>
   claude-profiler open <nome> [-- args...]
