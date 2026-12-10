@@ -52,6 +52,8 @@ abre o Claude original com os dados do perfil. Veja
 
 ## Instalação
 
+> **Usa Windows?** Siga o [passo a passo do Windows](#passo-a-passo-no-windows).
+
 Pré-requisitos: macOS, o [Claude Desktop](https://claude.ai/download) já
 instalado em `/Applications/Claude.app`, e bash (o `/bin/bash` nativo do
 macOS, versão 3.2, é suficiente).
@@ -234,8 +236,87 @@ Use **wrapper** quando quiser muitos perfis sem gastar dezenas de GB; use
 
 O mesmo `claude-profiler`, com os mesmos comandos, roda no **WSL** e gerencia o
 Claude Desktop instalado no **Windows** (app da Microsoft Store ou instalador
-`.exe`). A instalação é igual (`make install` dentro do WSL); a plataforma é
-detectada sozinha.
+`.exe`). A plataforma é detectada sozinha.
+
+### Passo a passo no Windows
+
+Todos os comandos do `claude-profiler` rodam **dentro do terminal do WSL**
+(Ubuntu), não no PowerShell nem no Prompt de Comando.
+
+**1. Instale o Claude Desktop no Windows**, pela
+[página de download](https://claude.ai/download) ou pela Microsoft Store, e
+abra-o uma vez para confirmar que funciona.
+
+**2. Instale o WSL**, se ainda não tiver. Abra o PowerShell **como
+administrador**, rode o comando abaixo e reinicie o computador quando pedido:
+
+```powershell
+wsl --install
+```
+
+Depois de reiniciar, abra o app **Ubuntu** no Menu Iniciar e crie seu usuário
+do Linux quando ele pedir.
+
+**3. Instale as dependências no WSL** (no terminal do Ubuntu):
+
+```bash
+sudo apt update && sudo apt install -y git zip unzip
+```
+
+**4. Instale o claude-profiler** (ainda no WSL, de preferência na sua pasta
+pessoal do Linux, não em `/mnt/c`):
+
+```bash
+cd ~
+git clone https://github.com/danillo-ao/claude-profiler.git
+cd claude-profiler
+./install.sh
+```
+
+**5. Abra um novo terminal do WSL e confirme** que está tudo certo:
+
+```bash
+claude-profiler doctor
+```
+
+A seção "Ambiente" deve mostrar `Claude Desktop encontrado`. Avisos sobre
+`magick`/`convert` podem ser ignorados (só são usados para ícones `.svg`).
+
+**6. Crie seus perfis:**
+
+```bash
+claude-profiler add Trabalho                 # cópia independente do Claude (~800 MB)
+claude-profiler add Pessoal --wrapper        # atalho leve para o Claude instalado
+claude-profiler add "Cliente A" --icon /mnt/c/Users/<seu-usuario>/Pictures/cliente.png
+```
+
+Arquivos do Windows ficam em `/mnt/c/...` dentro do WSL (ex.: `C:\Users\Ana\Pictures`
+é `/mnt/c/Users/Ana/Pictures`).
+
+**7. Abra um perfil** de qualquer um destes jeitos:
+
+- digite o nome (ex.: "Claude Trabalho") na busca do **Menu Iniciar**;
+- clique com o botão direito no resultado → **Fixar na barra de tarefas**, para
+  abrir com um clique;
+- no WSL: `claude-profiler open Trabalho`.
+
+Cada perfil abre em uma janela própria, com login e conversas separados, e
+pode ficar aberto ao mesmo tempo que o Claude original e os outros perfis.
+
+**8. No dia a dia:**
+
+- depois que o Claude Desktop se atualizar, rode `claude-profiler sync` para
+  levar a nova versão aos perfis;
+- se algum perfil parar de abrir, rode `claude-profiler doctor` e depois
+  `claude-profiler repair`;
+- para atualizar a própria ferramenta: `claude-profiler update`;
+- para a CLI do Claude Code no WSL usar a configuração de um perfil, abra um
+  novo terminal e use o alias dele (ex.: `claude-trabalho`).
+
+Para desinstalar, veja [Desinstalação](#desinstalação) (os comandos são os
+mesmos, rodando no WSL).
+
+### Como os perfis ficam no Windows
 
 | macOS | Windows |
 |---|---|
