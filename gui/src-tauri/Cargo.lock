@@ -329,7 +329,7 @@ dependencies = [
 
 [[package]]
 name = "claude-profiler-gui"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "serde",
  "tauri",

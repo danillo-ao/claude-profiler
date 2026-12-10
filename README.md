@@ -380,8 +380,12 @@ esconderia os dados do perfil de `remove` e `export`.
 - No app da Store a pasta do Claude tem a versão no nome. Depois de atualizar o
   Claude, o ícone dos atalhos wrapper some até você rodar `claude-profiler sync`
   (ou `repair`); o `doctor` avisa.
-- Na barra de tarefas, as janelas dos perfis podem se agrupar com as do Claude
-  original (o app define a própria identidade de janela).
+- O atalho de um perfil **full** abre o Claude por um pequeno launcher
+  (`%LOCALAPPDATA%\claude-profiler\claude-profiler-launcher.exe`, compilado na
+  sua máquina pelo PowerShell). Ele dá às janelas do perfil a identidade do
+  atalho, então a barra de tarefas mostra o ícone do perfil e não o agrupa com
+  outros Claudes. Sem isso o ícone voltava ao padrão a partir da segunda vez que
+  o perfil abria. Perfis wrapper podem se agrupar com o Claude original.
 - `remove`, `rename`, `sync` e `repair` recusam perfis full abertos, sem apagar
   nada (o Windows trava os arquivos em uso): feche o perfil, inclusive na bandeja
   do sistema, ou use `claude-profiler stop <nome>` / o botão **Encerrar** da
@@ -717,6 +721,16 @@ aliases são preservados. Para remover tudo:
 ```
 
 ## Histórico de versões
+
+### 1.6.2
+
+- **Correção (Windows):** o ícone de um perfil full voltava ao padrão na barra
+  de tarefas a partir da segunda vez que o perfil abria, e perfis diferentes se
+  agrupavam. O atalho agora abre o perfil por um launcher que dá às janelas a
+  identidade do próprio perfil. Perfis existentes passam a usá-lo com
+  `claude-profiler repair`.
+- GUI: o cabeçalho tem só **Importar…** e **+ Novo perfil** à vista; sincronizar,
+  reparar, diagnóstico e atualizar ficam no menu **Ferramentas**.
 
 ### 1.6.1
 

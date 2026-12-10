@@ -130,6 +130,7 @@ CP_ORIGINAL_APP="${CP_ORIGINAL_APP:-$WIN_CLAUDE_DIR}"
 CP_WIN_LAUNCH_EXE="${CP_WIN_LAUNCH_EXE:-$WIN_CLAUDE_LAUNCH}"
 CP_APP_SUPPORT_DIR="${CP_APP_SUPPORT_DIR:-$WIN_USERPROFILE/.claude-profiles}"
 CP_WIN_APPS_DIR="${CP_WIN_APPS_DIR:-$WIN_LOCALAPPDATA/claude-profiler/apps}"
+WIN_LAUNCHER="$(dirname "$CP_WIN_APPS_DIR")/claude-profiler-launcher.exe"
 
 # No WSL/Git Bash o shell padrão costuma ser o bash.
 case "${SHELL##*/}" in
@@ -140,16 +141,19 @@ esac
 
 # win_shortcut_write <lnk> <alvo.exe> <user_data_dir> <ícone> <descrição>
 win_shortcut_write() {
-  local lnk="$1" target="$2" udd="$3" icon="$4" desc="$5"
+  local lnk="$1" target="$2" udd="$3" icon="$4" desc="$5" pre="${6:-}" aumid="${7:-}"
+  local set_aumid=""
   cp_ensure_dir "$(dirname "$lnk")"
   cp_ensure_dir "$udd"
+  [ -z "$aumid" ] || set_aumid="& $(win_psq "$(win_path "$WIN_LAUNCHER")") --set-shortcut-aumid $(win_psq "$(win_path "$lnk")") $(win_psq "$aumid"); if (\$LASTEXITCODE) { exit 1 }"
   win_ps "
 \$s = (New-Object -ComObject WScript.Shell).CreateShortcut($(win_psq "$(win_path "$lnk")"))
 \$s.TargetPath = $(win_psq "$(win_path "$target")")
-\$s.Arguments = $(win_psq "--user-data-dir=\"$(win_path "$udd")\"")
+\$s.Arguments = $(win_psq "$pre--user-data-dir=\"$(win_path "$udd")\"")
 \$s.IconLocation = $(win_psq "$(win_path "$icon"),0")
 \$s.Description = $(win_psq "$desc (claude-profiler)")
-\$s.Save()" >/dev/null || cp_die "Falha ao criar o atalho $lnk"
+\$s.Save()
+$set_aumid" >/dev/null || cp_die "Falha ao criar o atalho $lnk"
 }
 
 # Imprime alvo, argumentos e ícone do atalho, um por linha.
@@ -169,7 +173,7 @@ win_payload_dir() {
 # perfil.
 win_write_launcher() {
   local app_path="$1" config_dir="$2" type="$3" display_name="$4"
-  local target icon payload
+  local target icon payload aumid
 
   if [ "$type" = "wrapper" ]; then
     target="$CP_WIN_LAUNCH_EXE"
@@ -181,9 +185,36 @@ win_write_launcher() {
     target="$payload/$WIN_EXE"
     icon="$target"
     [ -f "$payload/profile.ico" ] && icon="$payload/profile.ico"
+    # Abre pelo launcher, que dá às janelas a identidade deste atalho: sem isso
+    # o Windows usa o "Claude.lnk" que a cópia cria para si, com o ícone padrão
+    # (ver templates/launcher-windows.cs).
+    if win_launcher_ensure; then
+      aumid="ClaudeProfiler.$(printf '%s' "$display_name" | tr -cd 'A-Za-z0-9')"
+      win_shortcut_write "$app_path" "$WIN_LAUNCHER" "$config_dir/user-data" "$icon" "$display_name" \
+        "$aumid \"$(win_path "$target")\" " "$aumid"
+      return 0
+    fi
+    cp_log_warn "Não foi possível compilar o launcher; o ícone do perfil pode voltar ao padrão na barra de tarefas."
   fi
 
   win_shortcut_write "$app_path" "$target" "$config_dir/user-data" "$icon" "$display_name"
+}
+
+# Compila o launcher dos perfis full (templates/launcher-windows.cs) com o
+# Add-Type do PowerShell, se faltar ou se o código for mais novo. Com um perfil
+# aberto o .exe fica travado: segue o antigo, que continua funcionando.
+win_launcher_ensure() {
+  local src="$CP_TEMPLATES_DIR/launcher-windows.cs" dir new
+  [ -f "$WIN_LAUNCHER" ] && [ ! "$src" -nt "$WIN_LAUNCHER" ] && return 0
+  dir="$(dirname "$WIN_LAUNCHER")"
+  new="${WIN_LAUNCHER%.exe}.new.exe" # sem terminar em .exe o Add-Type gera uma DLL
+  cp_ensure_dir "$dir"
+  cp "$src" "$dir/launcher.cs" # o Add-Type lê de um caminho do Windows
+  rm -f "$new"
+  win_ps "Add-Type -TypeDefinition (Get-Content -Raw $(win_psq "$(win_path "$dir/launcher.cs")")) -OutputAssembly $(win_psq "$(win_path "$new")") -OutputType WindowsApplication" >/dev/null 2>&1 \
+    && mv -f "$new" "$WIN_LAUNCHER" 2>/dev/null
+  rm -f "$dir/launcher.cs" "$new"
+  [ -f "$WIN_LAUNCHER" ]
 }
 
 # --- Equivalentes de lib/bundle.sh -------------------------------------------
@@ -486,6 +517,13 @@ doctor_check_bundle() {
     fi
   else
     expected="$(win_payload_dir "$app")/$WIN_EXE"
+    # Perfis full abrem pelo launcher, que recebe o claude.exe da cópia.
+    if [ "$(printf '%s' "$target" | tr '[:upper:]' '[:lower:]')" = "$(win_path "$WIN_LAUNCHER" | tr '[:upper:]' '[:lower:]')" ] \
+      && [ -f "$WIN_LAUNCHER" ]; then
+      case "$args" in *"\"$(win_path "$expected")\""*) target="$(win_path "$expected")" ;; esac
+    else
+      doctor_warn "atalho abre o Claude sem o launcher: o ícone pode voltar ao padrão na barra de tarefas (rode 'claude-profiler repair')"
+    fi
   fi
 
   if [ -e "$expected" ] \
