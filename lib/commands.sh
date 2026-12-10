@@ -8,7 +8,7 @@ CP_COMMANDS_SH_LOADED=1
 cp_usage() {
   cat <<EOF
 claude-profiler v$CP_VERSION
-Gerenciador de múltiplos perfis independentes do Claude Desktop no macOS.
+Gerenciador de múltiplos perfis independentes do Claude Desktop (macOS e Windows/WSL).
 
 Uso:
   claude-profiler list
@@ -34,8 +34,8 @@ Exemplos:
   claude-profiler rename Trabalho "Trabalho Novo"
   claude-profiler export trabalho ~/Desktop/trabalho.claude-profiler.zip
 
-Cada perfil gera um app independente em /Applications e um alias de shell
-em ~/.zshrc_claude_aliases (ex: claude-trabalho).
+Cada perfil gera um app independente em $CP_APPLICATIONS_DIR e um alias
+de shell em $CP_ALIASES_FILE (ex: claude-trabalho).
 EOF
 }
 

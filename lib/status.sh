@@ -31,10 +31,10 @@ status_run() {
     cp_is_profile_running "$app" "$type" "$config/user-data" && running="Sim"
 
     local size
-    size="$(cp_human_size "$app")"
+    size="$(cp_human_size "$(bundle_disk_path "$app")")"
 
     local bundle_status="ausente"
-    [ -d "$app" ] && bundle_status="ok"
+    [ -e "$app" ] && bundle_status="ok"
 
     local config_status="ausente"
     [ -d "$config" ] && config_status="ok"
@@ -49,8 +49,8 @@ status_run() {
 status_summary() {
   printf '\n'
   if [ -d "$CP_ORIGINAL_APP" ]; then
-    printf 'Claude.app original: v%s (%s)\n' "$(bundle_version "$CP_ORIGINAL_APP")" "$(cp_human_size "$CP_ORIGINAL_APP")"
+    printf 'Claude original: v%s (%s)\n' "$(bundle_version "$CP_ORIGINAL_APP")" "$(cp_human_size "$CP_ORIGINAL_APP")"
   else
-    cp_log_warn "Claude.app original não encontrado em $CP_ORIGINAL_APP"
+    cp_log_warn "Claude original não encontrado em $CP_ORIGINAL_APP"
   fi
 }

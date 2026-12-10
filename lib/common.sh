@@ -8,7 +8,7 @@
 [ -n "${CP_COMMON_SH_LOADED:-}" ] && return 0
 CP_COMMON_SH_LOADED=1
 
-CP_VERSION="1.2.0"
+CP_VERSION="1.3.0"
 
 # --- Diretórios e caminhos padrão -------------------------------------------
 CP_HOME="${CP_HOME:-$HOME/.claude-profiler}"
@@ -17,10 +17,36 @@ CP_TEMPLATES_DIR="${CP_SCRIPT_DIR:-$CP_HOME}/templates"
 CP_ASSETS_DIR="${CP_SCRIPT_DIR:-$CP_HOME}/assets"
 CP_DB_FILE="$CP_HOME/profiles.json"
 
+# --- Plataforma ------------------------------------------------------------
+# macos: implementação original (bundles .app).
+# windows: WSL ou Git Bash gerenciando o Claude Desktop do Windows; os caminhos
+# e as funções específicas do macOS são redefinidos por lib/windows.sh, que o
+# executável carrega por último.
+if [ -z "${CP_PLATFORM:-}" ]; then
+  case "$(uname -s)" in
+    Darwin) CP_PLATFORM="macos" ;;
+    MINGW*|MSYS*|CYGWIN*) CP_PLATFORM="windows" ;;
+    Linux)
+      if grep -qi microsoft /proc/version 2>/dev/null; then
+        CP_PLATFORM="windows"
+      else
+        CP_PLATFORM="linux"
+      fi
+      ;;
+    *) CP_PLATFORM="unknown" ;;
+  esac
+fi
+
+# Extensão do "app" de cada perfil (.app no macOS, atalho .lnk no Windows).
+CP_APP_EXT=".app"
+
 # CP_APPLICATIONS_DIR é sobrescrevível por ambiente (mesmo padrão de CP_HOME)
 # para permitir testes end-to-end em sandbox, sem escrever no /Applications real.
-CP_APPLICATIONS_DIR="${CP_APPLICATIONS_DIR:-/Applications}"
-CP_ORIGINAL_APP="$CP_APPLICATIONS_DIR/Claude.app"
+if [ "$CP_PLATFORM" != "windows" ]; then
+  CP_APPLICATIONS_DIR="${CP_APPLICATIONS_DIR:-/Applications}"
+  CP_ORIGINAL_APP="$CP_APPLICATIONS_DIR/Claude.app"
+  CP_APP_SUPPORT_DIR="$HOME/Library/Application Support"
+fi
 
 # --- Auto-atualização (comando `update`) ------------------------------------
 # Repositório público de onde `update` baixa o tarball da última versão da
@@ -29,7 +55,6 @@ CP_ORIGINAL_APP="$CP_APPLICATIONS_DIR/Claude.app"
 # teste / mirror).
 CP_REPO_SLUG="danillo-ao/claude-profiler"
 CP_UPDATE_BRANCH="main"
-CP_APP_SUPPORT_DIR="$HOME/Library/Application Support"
 CP_ALIASES_FILE="$HOME/.zshrc_claude_aliases"
 CP_ZSHRC="$HOME/.zshrc"
 CP_ALIAS_PREFIX="claude-"
@@ -142,7 +167,7 @@ cp_calc_names() {
   [ -n "$CP_CALC_ID" ] || cp_die "Nome de perfil inválido: '$raw'"
 
   CP_CALC_DISPLAY_NAME="Claude $title"
-  CP_CALC_APP_NAME="${CP_CALC_DISPLAY_NAME}.app"
+  CP_CALC_APP_NAME="${CP_CALC_DISPLAY_NAME}${CP_APP_EXT}"
   CP_CALC_APP_PATH="$CP_APPLICATIONS_DIR/$CP_CALC_APP_NAME"
 
   CP_CALC_CONFIG_NAME="Claude-$(printf '%s' "$title" | tr ' ' '-')"
@@ -164,7 +189,7 @@ cp_calc_names_from_id() {
   [ -n "$CP_CALC_ID" ] || cp_die "Id de perfil inválido"
 
   CP_CALC_DISPLAY_NAME="$display_name"
-  CP_CALC_APP_NAME="${CP_CALC_DISPLAY_NAME}.app"
+  CP_CALC_APP_NAME="${CP_CALC_DISPLAY_NAME}${CP_APP_EXT}"
   CP_CALC_APP_PATH="$CP_APPLICATIONS_DIR/$CP_CALC_APP_NAME"
 
   CP_CALC_CONFIG_NAME="Claude-$(cp_title_case "$id" | tr ' ' '-')"
@@ -211,6 +236,15 @@ cp_json_valid() {
   [ -f "$file" ] || return 1
   if cp_has_cmd plutil; then
     plutil -convert json -o /dev/null -- "$file" >/dev/null 2>&1
+    return $?
+  fi
+  # Fora do macOS (WSL/Git Bash) não há plutil.
+  if cp_has_cmd jq; then
+    jq empty "$file" >/dev/null 2>&1
+    return $?
+  fi
+  if cp_has_cmd python3; then
+    python3 -m json.tool "$file" >/dev/null 2>&1
     return $?
   fi
   return 0

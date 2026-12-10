@@ -45,13 +45,13 @@ cp_json_valid "$empty" \
   || fail "cp_json_valid reprovou o seed vazio {\"profiles\": []}"
 pass "aceita o seed vazio"
 
-if cp_has_cmd plutil; then
+if cp_has_cmd plutil || cp_has_cmd jq || cp_has_cmd python3; then
   if cp_json_valid "$bad"; then
     fail "cp_json_valid aceitou JSON quebrado"
   fi
   pass "rejeita JSON quebrado"
 else
-  printf 'SKIP: sem plutil — validação de invalidez não exercida\n'
+  printf 'SKIP: sem validador de JSON — validação de invalidez não exercida\n'
 fi
 
 printf '\nTodos os testes de cp_json_valid passaram.\n'

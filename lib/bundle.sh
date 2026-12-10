@@ -256,6 +256,10 @@ bundle_remove() {
   fi
 }
 
+# Caminho cujo tamanho representa o perfil no `status` (no macOS, o próprio
+# .app; no Windows, a pasta copiada do app — ver lib/windows.sh).
+bundle_disk_path() { printf '%s' "$1"; }
+
 # Verdadeiro se um processo do bundle estiver em execução (reexporta de
 # common.sh para manter o "namespace" bundle_* consistente).
 bundle_is_running() { cp_is_running "$1"; }

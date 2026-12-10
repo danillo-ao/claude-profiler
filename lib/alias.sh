@@ -35,7 +35,7 @@ alias_ensure_sourced() {
     printf '%s\n' "$CP_ALIAS_SOURCE_MARKER_END"
   } >> "$CP_ZSHRC"
 
-  cp_log_info "Adicionada importação de $CP_ALIASES_FILE em ~/.zshrc"
+  cp_log_info "Adicionada importação de $CP_ALIASES_FILE em $CP_ZSHRC"
 }
 
 # alias_add <id> <config_path>

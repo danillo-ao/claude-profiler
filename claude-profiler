@@ -58,4 +58,15 @@ source "$CP_SCRIPT_DIR/lib/update.sh"
 # shellcheck source=lib/commands.sh
 source "$CP_SCRIPT_DIR/lib/commands.sh"
 
+# Fora do macOS, redefine as funções específicas da plataforma (precisa vir
+# depois dos módulos acima, que definem as versões do macOS).
+case "$CP_PLATFORM" in
+  macos) ;;
+  windows)
+    # shellcheck source=lib/windows.sh
+    source "$CP_SCRIPT_DIR/lib/windows.sh"
+    ;;
+  *) cp_die "Plataforma não suportada ($(uname -s)). Use macOS, ou no Windows rode pelo WSL ou Git Bash." ;;
+esac
+
 cp_main "$@"

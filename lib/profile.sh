@@ -109,7 +109,7 @@ profile_add() {
     printf '  Nota:   casca leve — executa o binário original em %s.\n' "$CP_ORIGINAL_APP"
     printf '          Se o Claude Desktop for removido, este perfil deixa de abrir.\n'
   fi
-  if [ -n "$icon_stored" ]; then
+  if [ -n "$icon_stored" ] && [ "$CP_PLATFORM" = "macos" ]; then
     printf '  Dica: se o novo ícone não aparecer de imediato no Finder/Dock,\n'
     printf '        rode: killall Finder; killall Dock\n'
   fi

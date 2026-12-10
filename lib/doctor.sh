@@ -84,9 +84,9 @@ doctor_check_db() {
     return
   fi
 
-  if cp_has_cmd plutil; then
+  if cp_has_cmd plutil || cp_has_cmd jq || cp_has_cmd python3; then
     if cp_json_valid "$CP_DB_FILE"; then
-      doctor_ok "profiles.json é um JSON válido (plutil)"
+      doctor_ok "profiles.json é um JSON válido"
     else
       doctor_fail "profiles.json contém JSON inválido (rode: cat \"$CP_DB_FILE\" para inspecionar, ou 'claude-profiler repair' para tentar corrigir)"
       return
@@ -118,9 +118,9 @@ doctor_check_aliases_sourced() {
   fi
 
   if [ -f "$CP_ZSHRC" ] && grep -qF "$CP_ALIAS_SOURCE_MARKER" "$CP_ZSHRC" 2>/dev/null; then
-    doctor_ok "~/.zshrc importa o arquivo de aliases"
+    doctor_ok "$CP_ZSHRC importa o arquivo de aliases"
   else
-    doctor_warn "~/.zshrc não importa $CP_ALIASES_FILE (rode 'claude-profiler repair')"
+    doctor_warn "$CP_ZSHRC não importa $CP_ALIASES_FILE (rode 'claude-profiler repair')"
   fi
 }
 
@@ -143,55 +143,14 @@ doctor_check_profiles() {
 
     printf ' %s%s%s (%s)\n' "$CP_COLOR_BOLD" "$name" "$CP_COLOR_RESET" "$type"
 
-    if [ -d "$app" ]; then
+    if [ -e "$app" ]; then
       doctor_ok "bundle presente: $app"
     else
       doctor_fail "bundle ausente: $app"
       continue
     fi
 
-    local exec_name launcher
-    exec_name="$(bundle_executable_name "$app")"
-    launcher="$app/Contents/MacOS/$exec_name"
-
-    if [ "$type" = "wrapper" ]; then
-      # Perfil-casca: o launcher abre o Claude ORIGINAL via `open -n -a`, e
-      # NÃO existe cópia local do Electron dentro do bundle.
-      if [ -d "$CP_ORIGINAL_APP" ]; then
-        doctor_ok "Claude.app original presente: $CP_ORIGINAL_APP"
-      else
-        doctor_fail "Claude.app original ausente ($CP_ORIGINAL_APP) — perfis-casca não abrem sem ele"
-      fi
-
-      if launcher_check_wrapper "$launcher" "$CP_ORIGINAL_APP"; then
-        doctor_ok "launcher-casca válido (abre o Claude original via 'open -n -a')"
-      else
-        doctor_fail "launcher-casca ausente/inválido em $launcher, ou não aponta para $CP_ORIGINAL_APP"
-      fi
-    else
-      local real_binary_name
-      real_binary_name="${exec_name}${bundle_real_binary_suffix}"
-      if launcher_check "$launcher" "$real_binary_name"; then
-        doctor_ok "launcher válido (encaminha para a cópia local '$real_binary_name', não para o Claude.app original)"
-      else
-        doctor_fail "launcher ausente/inválido em $launcher, ou binário local '$real_binary_name' ausente"
-      fi
-    fi
-
-    # Em perfis full o CFBundleIdentifier NÃO é alterado por design (ver
-    # lib/bundle.sh) — todos herdam o identifier do Claude.app original. Já a
-    # casca tem Info.plist próprio, com identifier exclusivo do perfil.
-    local bid
-    bid="$(bundle_identifier "$app")"
-    if [ -n "$bid" ]; then
-      if [ "$type" = "wrapper" ]; then
-        doctor_ok "bundle id (próprio da casca): $bid"
-      else
-        doctor_ok "bundle id (herdado do Claude.app original, por design): $bid"
-      fi
-    else
-      doctor_warn "não foi possível ler CFBundleIdentifier"
-    fi
+    doctor_check_bundle "$app" "$type" "$config"
 
     if [ -d "$config" ]; then
       doctor_ok "diretório de configuração presente: $config"
@@ -204,16 +163,67 @@ doctor_check_profiles() {
       doctor_warn "arquivo de ícone original não existe mais: $icon (ícone já instalado no bundle continua válido)"
     fi
 
-    if codesign -dv "$app" >/dev/null 2>&1; then
-      doctor_ok "codesign presente (ad-hoc ou válido)"
-    else
-      doctor_warn "codesign ausente/ inválido (rode 'claude-profiler repair')"
-    fi
-
     if alias_exists "$id"; then
       doctor_ok "alias configurado: ${CP_ALIAS_PREFIX}${id}"
     else
       doctor_warn "alias ausente para '$id'"
     fi
   done
+}
+
+# doctor_check_bundle <app> <type> <config>
+#
+# Checagens específicas do macOS para o bundle de um perfil (launcher, bundle
+# id, codesign). lib/windows.sh redefine esta função para os atalhos .lnk.
+doctor_check_bundle() {
+  local app="$1" type="$2"
+
+  local exec_name launcher
+  exec_name="$(bundle_executable_name "$app")"
+  launcher="$app/Contents/MacOS/$exec_name"
+
+  if [ "$type" = "wrapper" ]; then
+    # Perfil-casca: o launcher abre o Claude ORIGINAL via `open -n -a`, e
+    # NÃO existe cópia local do Electron dentro do bundle.
+    if [ -d "$CP_ORIGINAL_APP" ]; then
+      doctor_ok "Claude.app original presente: $CP_ORIGINAL_APP"
+    else
+      doctor_fail "Claude.app original ausente ($CP_ORIGINAL_APP) — perfis-casca não abrem sem ele"
+    fi
+
+    if launcher_check_wrapper "$launcher" "$CP_ORIGINAL_APP"; then
+      doctor_ok "launcher-casca válido (abre o Claude original via 'open -n -a')"
+    else
+      doctor_fail "launcher-casca ausente/inválido em $launcher, ou não aponta para $CP_ORIGINAL_APP"
+    fi
+  else
+    local real_binary_name
+    real_binary_name="${exec_name}${bundle_real_binary_suffix}"
+    if launcher_check "$launcher" "$real_binary_name"; then
+      doctor_ok "launcher válido (encaminha para a cópia local '$real_binary_name', não para o Claude.app original)"
+    else
+      doctor_fail "launcher ausente/inválido em $launcher, ou binário local '$real_binary_name' ausente"
+    fi
+  fi
+
+  # Em perfis full o CFBundleIdentifier NÃO é alterado por design (ver
+  # lib/bundle.sh) — todos herdam o identifier do Claude.app original. Já a
+  # casca tem Info.plist próprio, com identifier exclusivo do perfil.
+  local bid
+  bid="$(bundle_identifier "$app")"
+  if [ -n "$bid" ]; then
+    if [ "$type" = "wrapper" ]; then
+      doctor_ok "bundle id (próprio da casca): $bid"
+    else
+      doctor_ok "bundle id (herdado do Claude.app original, por design): $bid"
+    fi
+  else
+    doctor_warn "não foi possível ler CFBundleIdentifier"
+  fi
+
+  if codesign -dv "$app" >/dev/null 2>&1; then
+    doctor_ok "codesign presente (ad-hoc ou válido)"
+  else
+    doctor_warn "codesign ausente/ inválido (rode 'claude-profiler repair')"
+  fi
 }

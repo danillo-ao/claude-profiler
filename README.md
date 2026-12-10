@@ -1,8 +1,10 @@
 # claude-profiler
 
 Gerenciador de múltiplos perfis independentes do **Claude Desktop** no
-macOS. Cada perfil vira um aplicativo `.app` próprio, com ícone, dados e
-configuração isolados — visível e clicável no Dock como qualquer outro app.
+macOS e no **Windows (via WSL)**. No macOS cada perfil vira um aplicativo `.app`
+próprio, com ícone, dados e configuração isolados — visível e clicável no Dock
+como qualquer outro app. No Windows cada perfil vira um atalho no Menu Iniciar
+(veja [Windows (WSL)](#windows-wsl)).
 
 ```
 Claude.app
@@ -33,6 +35,7 @@ abre o Claude original com os dados do perfil. Veja
 - [Como funciona (arquitetura)](#como-funciona-arquitetura)
 - [Criando perfis](#criando-perfis)
 - [Perfis full vs wrapper](#perfis-full-vs-wrapper)
+- [Windows (WSL)](#windows-wsl)
 - [Comandos](#comandos)
 - [Aliases de shell](#aliases-de-shell)
 - [Atualizando o claude-profiler](#atualizando-o-claude-profiler)
@@ -227,6 +230,55 @@ original):
 Use **wrapper** quando quiser muitos perfis sem gastar dezenas de GB; use
 **full** quando quiser isolamento total e independência do Claude original.
 
+## Windows (WSL)
+
+O mesmo `claude-profiler`, com os mesmos comandos, roda no **WSL** e gerencia o
+Claude Desktop instalado no **Windows** (app da Microsoft Store ou instalador
+`.exe`). A instalação é igual (`make install` dentro do WSL); a plataforma é
+detectada sozinha.
+
+| macOS | Windows |
+|---|---|
+| `/Applications/Claude Trabalho.app` | atalho `Claude Trabalho.lnk` no Menu Iniciar (`%APPDATA%\Microsoft\Windows\Start Menu\Programs`) |
+| perfil **full**: cópia do `.app` | cópia da pasta do Claude em `%LOCALAPPDATA%\claude-profiler\apps\Claude Trabalho`, aberta pelo atalho |
+| perfil **wrapper**: `open -n -a` | atalho que abre o Claude instalado (`claude-desktop.exe`) |
+| config em `~/Library/Application Support/Claude-Trabalho` | `%USERPROFILE%\.claude-profiles\Claude-Trabalho` |
+| launcher com `--user-data-dir` | o próprio atalho passa `--user-data-dir` |
+| codesign / LaunchServices | não se aplicam |
+
+Os perfis aparecem na busca do Menu Iniciar e podem ser fixados na barra de
+tarefas. O alias de shell (`claude-trabalho`) é criado no WSL, apontando
+`CLAUDE_CONFIG_DIR` para a pasta do perfil (em `/mnt/c/...`); se o seu shell
+for bash, a importação vai para `~/.bashrc` em vez de `~/.zshrc`.
+
+A configuração fica fora do `AppData` de propósito: o Claude da Microsoft Store
+redireciona escritas no `AppData` para dentro do próprio pacote, o que
+esconderia os dados do perfil de `remove` e `export`.
+
+**Diferenças no Windows:**
+
+- `--icon` aceita `.ico`, `.png`, `.jpg` e `.svg` (este último com ImageMagick);
+  `.icns` não. A conversão para `.ico` usa o próprio Windows (sem dependências).
+  Como no macOS, não se aplica a perfis `--wrapper`.
+- O atalho não consegue definir variáveis de ambiente, então o
+  `CLAUDE_CONFIG_DIR` não chega ao app desktop em nenhum dos tipos (no macOS
+  isso já acontecia com o wrapper); o isolamento vem do `--user-data-dir`.
+- Um perfil **full** roda uma cópia do Claude **fora do pacote da Store**: ela
+  não se atualiza sozinha (use `sync`) e recursos que dependem do pacote podem
+  não funcionar nela. Se algo faltar, use `--wrapper`.
+- No app da Store a pasta do Claude tem a versão no nome. Depois de atualizar o
+  Claude, o ícone dos atalhos wrapper some até você rodar `claude-profiler sync`
+  (ou `repair`); o `doctor` avisa.
+- Na barra de tarefas, as janelas dos perfis podem se agrupar com as do Claude
+  original (o app define a própria identidade de janela).
+- `rename` e `remove` falham em perfis abertos (o Windows trava os arquivos em
+  uso): feche o perfil antes.
+
+Dependências no WSL: `powershell.exe` (interop do WSL ativo), `wslpath`,
+`iconv`, `base64`, `zip`, `unzip`. Opcionais: `jq`, ImageMagick (só para `.svg`).
+O Git Bash também é detectado (usa `cygpath` no lugar do `wslpath`), mas foi
+testado apenas no WSL.
+
 ## Comandos
 
 ```text
@@ -364,7 +416,8 @@ claude-profiler/
 │   ├── update.sh              # auto-atualização da ferramenta (comando update)
 │   ├── doctor.sh               # diagnóstico
 │   ├── repair.sh                # correção automática
-│   └── status.sh                # tabela de status
+│   ├── status.sh                # tabela de status
+│   └── windows.sh               # backend Windows (WSL): atalhos .lnk no lugar de .app
 ├── templates/
 │   ├── Info.plist            # Info.plist da casca (e fallback do repair)
 │   ├── launcher.sh            # template do launcher (perfil full)
@@ -376,12 +429,15 @@ claude-profiler/
     ├── icon_test.sh          # testes de lib/icon.sh
     ├── json_valid_test.sh    # testes da validação de JSON
     ├── update_test.sh        # testes de lib/update.sh
+    ├── windows_test.sh       # testes do backend Windows (só no WSL)
     └── wrapper_test.sh       # testes do modo wrapper (--wrapper)
 ```
 
 ## Dependências
 
-**Obrigatórias** (todas nativas do macOS):
+No Windows, veja [Windows (WSL)](#windows-wsl).
+
+**Obrigatórias no macOS** (todas nativas do macOS):
 `plutil`, `PlistBuddy` (`/usr/libexec/PlistBuddy`), `defaults`,
 `codesign`, `iconutil`, `osascript`, `open`, `pgrep`, `zip`, `unzip`, `sips`
 (usado internamente por `lib/icon.sh` para gerar iconsets), além de
@@ -478,6 +534,16 @@ aliases são preservados. Para remover tudo:
 ```
 
 ## Histórico de versões
+
+### 1.3.0
+
+- **Suporte a Windows via WSL** — os mesmos comandos gerenciam o Claude Desktop
+  do Windows (app da Microsoft Store ou instalador `.exe`). Cada perfil vira um
+  atalho no Menu Iniciar com `--user-data-dir` próprio; perfis full copiam a
+  pasta do Claude, perfis `--wrapper` abrem o Claude instalado. Veja
+  [Windows (WSL)](#windows-wsl).
+- `doctor` passa a validar o `profiles.json` com `jq` ou `python3` quando não há
+  `plutil`.
 
 ### 1.2.0
 
