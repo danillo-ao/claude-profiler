@@ -234,10 +234,31 @@ profile_open() {
   fi
 }
 
-# profile_login <nome> — só existe no Windows (ver lib/windows.sh), onde o
+# profile_icon <nome> <arquivo> — troca o ícone de um perfil full existente.
+# Como no `add`, profiles.json guarda o caminho de origem, que `sync`,
+# `repair` e `rename` reaplicam depois.
+profile_icon() {
+  local raw_name="${1:-}" icon_source="${2:-}"
+  [ -n "$raw_name" ] && [ -n "$icon_source" ] || cp_die "Uso: claude-profiler icon <nome> <arquivo>"
+  [ -f "$icon_source" ] || cp_die "Arquivo de ícone não encontrado: $icon_source"
+  icon_source="$(cp_resolve_path "$icon_source")"
+
+  local id app_path
+  id="$(profile_resolve_id "$raw_name")" || cp_die "Perfil '$raw_name' não encontrado"
+  [ "$(meta_get "$id" type)" != "wrapper" ] || cp_die "Perfis wrapper usam sempre o ícone do Claude original."
+  app_path="$(meta_get "$id" app)"
+  [ -e "$app_path" ] || cp_die "App não encontrado em $app_path (rode 'claude-profiler repair')"
+
+  icon_install "$app_path" "$icon_source"
+  bundle_codesign "$app_path" || true
+  bundle_register "$app_path"
+  meta_update_field "$id" "icon" "$icon_source"
+}
+
+# profile_redirect <nome> — só existe no Windows (ver lib/windows.sh), onde o
 # retorno do login SSO (link claude://) iria para a instância principal.
-profile_login() {
-  cp_die "'login' só é necessário no Windows. No macOS, faça o login direto na janela do perfil."
+profile_redirect() {
+  cp_die "'redirect' só é necessário no Windows. No macOS, faça o login direto na janela do perfil."
 }
 
 # Lista todos os perfis cadastrados em formato simples.

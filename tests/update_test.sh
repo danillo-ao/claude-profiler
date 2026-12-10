@@ -112,6 +112,7 @@ touch "$home1/OLD_MARKER"
 tb1="$(make_fake_tarball "$run1/pkg" "9.9.9" "$GOOD_INSTALL")"
 export CP_HOME="$home1"
 export CP_UPDATE_URL="file://$tb1"
+export CP_GUI_APP="$run1/sem-gui"   # sem GUI instalada: update_gui não faz nada
 
 out1="$run1/out.txt"
 if ! update_run > "$out1" 2>&1; then
@@ -165,5 +166,39 @@ pass "update_run restaurou o backup após falha no install"
 
 rm -rf "$run2"
 unset CP_HOME CP_UPDATE_URL
+
+# =============================================================================
+# update_gui — macOS, com curl/defaults/hdiutil/ditto FALSOS num PATH isolado.
+# =============================================================================
+g="$(mktemp -d)"
+trap 'rm -rf "$work" "$g"' EXIT
+mkdir -p "$g/bin" "$g/tmp"
+fake() { printf '#!/bin/bash\n%s\n' "$2" > "$g/bin/$1"; chmod +x "$g/bin/$1"; }
+# curl -I devolve o redirect de /releases/latest; curl -o "baixa" o dmg.
+fake curl 'if [ "$1" = -fsI ]; then printf "HTTP/2 302\r\nlocation: https://x/releases/tag/v$(cat "'"$g"'/tag")\r\n"; exit 0; fi
+while [ $# -gt 0 ]; do [ "$1" = -o ] && echo dmg > "$2"; shift; done'
+fake defaults 'cat "$2.plist.version"'  # defaults read <plist sem .plist> <chave>
+fake hdiutil '[ "$1" = attach ] && { mnt="${@: -2:1}"; mkdir -p "$mnt/Claude Profiler.app"; echo nova > "$mnt/Claude Profiler.app/marca"; }; exit 0'
+fake ditto 'cp -R "$1" "$2"'
+gui="$g/Claude Profiler.app"
+mkdir -p "$gui/Contents"; echo 1.0.0 > "$gui/Contents/Info.plist.version"
+run_gui() { ( PATH="$g/bin:$PATH"; CP_PLATFORM=macos; CP_GUI_APP="$gui"; update_gui "$g/tmp" ) 2>&1; }
+
+echo 1.0.0 > "$g/tag"
+out="$(run_gui)" || fail "update_gui falhou com a GUI já atualizada: $out"
+case "$out" in *"já está na v1.0.0"*) ;; *) fail "não reconheceu a GUI atualizada: $out" ;; esac
+[ ! -e "$gui/marca" ] || fail "trocou a GUI mesmo já atualizada"
+pass "update_gui: GUI na versão da release não é reinstalada"
+
+echo 2.0.0 > "$g/tag"
+out="$(run_gui)" || fail "update_gui falhou na atualização: $out"
+[ "$(cat "$gui/marca" 2>/dev/null)" = nova ] || fail "GUI não foi trocada pela do dmg: $out"
+[ ! -e "$gui.new" ] || fail "sobrou a cópia temporária $gui.new"
+pass "update_gui: troca a GUI pela versão nova da release"
+
+out="$( PATH="$g/bin:$PATH"; CP_PLATFORM=macos; CP_GUI_APP="$g/nada.app"; update_gui "$g/tmp" 2>&1 )" \
+  || fail "update_gui sem GUI instalada deveria ser no-op"
+[ -z "$out" ] || fail "update_gui sem GUI instalada não deveria fazer nada: $out"
+pass "update_gui: sem GUI instalada, não faz nada"
 
 printf '\nTodos os testes de update passaram.\n'

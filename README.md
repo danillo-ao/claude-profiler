@@ -37,6 +37,7 @@ abre o Claude original com os dados do perfil. Veja
 - [Perfis full vs wrapper](#perfis-full-vs-wrapper)
 - [Windows (WSL)](#windows-wsl)
 - [Comandos](#comandos)
+- [Interface gráfica (GUI)](#interface-gráfica-gui)
 - [Aliases de shell](#aliases-de-shell)
 - [Atualizando o claude-profiler](#atualizando-o-claude-profiler)
 - [Atualizando o Claude Desktop](#atualizando-o-claude-desktop)
@@ -324,7 +325,7 @@ No login por SSO, o navegador devolve o resultado ao app por um link
 o login de um perfil cai na instância errada. Para logar um perfil, use:
 
 ```bash
-claude-profiler login Trabalho
+claude-profiler redirect Trabalho
 ```
 
 Na primeira vez, o comando registra o **Claude Profiler** como um app capaz de
@@ -335,13 +336,13 @@ sozinhos):
 > Aplicativos → Aplicativos padrão → **Escolher padrões por tipo de link** →
 > **CLAUDE** → **Claude Profiler**
 
-Depois rode `claude-profiler login Trabalho` de novo. Ele abre o perfil (se
+Depois rode `claude-profiler redirect Trabalho` de novo. Ele abre o perfil (se
 ainda não estiver aberto) e passa a mandar os links `claude://` para ele. Faça o
 login SSO na janela do perfil e, quando terminar, pressione Enter no terminal:
 os links voltam para o Claude principal (isso também acontece se você
 interromper com Ctrl+C).
 
-Fora do `login`, o Claude Profiler só repassa os links ao Claude principal, então
+Fora do `redirect`, o Claude Profiler só repassa os links ao Claude principal, então
 nada muda no uso normal. Para desfazer a escolha, selecione **Claude** de novo
 no mesmo lugar das Configurações.
 
@@ -397,7 +398,8 @@ claude-profiler add <nome> [--icon arquivo.png] [--force] [--wrapper]
 claude-profiler remove <nome> [--keep-config] [--yes]
 claude-profiler rename <antigo> <novo>
 claude-profiler open <nome> [-- args...]
-claude-profiler login <nome>
+claude-profiler icon <nome> <arquivo>
+claude-profiler redirect <nome>
 claude-profiler aliases
 claude-profiler sync
 claude-profiler doctor
@@ -426,7 +428,9 @@ claude-profiler help
   e atualiza o alias, preservando o histórico de conversas.
 - **`open`** — abre o `.app` do perfil (`open -a`), opcionalmente
   repassando argumentos extras após `--`.
-- **`login`** (só Windows) — faz o retorno do login SSO (link `claude://`)
+- **`icon`** — troca o ícone de um perfil **full** já criado (mesmos formatos
+  de `add --icon`). Perfis wrapper usam sempre o ícone do Claude original.
+- **`redirect`** (só Windows) — faz o retorno do login SSO (link `claude://`)
   abrir no perfil, em vez de no Claude principal. Veja
   [Login SSO no Windows](#login-sso-no-windows).
 - **`aliases`** — mostra os aliases atualmente definidos em
@@ -442,7 +446,8 @@ claude-profiler help
   metadata de um perfil em um `.zip` portátil.
 - **`status`** — tabela com nome, versão, se está em execução, espaço em
   disco ocupado, e estado do bundle/configuração.
-- **`update`** — auto-atualiza a **própria ferramenta**, baixando a última
+- **`update`** — auto-atualiza a **própria ferramenta** (e a GUI, se
+  instalada), baixando a última
   versão do repositório público no GitHub (via tarball HTTPS) e reexecutando
   o `install.sh`, preservando perfis e configurações. `--branch <nome>`
   (ou `-b`) escolhe a branch a baixar (padrão: `main`). Faz um backup da
@@ -454,6 +459,44 @@ claude-profiler help
   dependência opcional usada para ícones `.svg`: via `brew` no macOS,
   `sudo apt-get` no WSL e `winget` no Git Bash. Não faz nada se já estiver
   instalado.
+
+## Interface gráfica (GUI)
+
+O app **Claude Profiler** (pasta `gui/`) é uma janela para gerenciar os perfis
+sem terminal, no macOS e no Windows: lista os perfis com seus ícones e permite
+criar (com ícone e opção wrapper), trocar o ícone, abrir, renomear, exportar, importar, reparar e remover, além
+de `sync`, `doctor`, `repair` e `update`. No Windows há também o botão
+**Redirect** (veja [Login SSO no Windows](#login-sso-no-windows)): clique em
+"Concluí o login" na faixa que aparece no lugar de pressionar Enter.
+
+A GUI não substitui a CLI: ela chama o `claude-profiler` instalado em
+`~/.claude-profiler` (no Windows, dentro do WSL padrão, via `wsl.exe`). Então
+**instale a CLI primeiro** ([Instalação](#instalação) ou o
+[passo a passo do Windows](#passo-a-passo-no-windows)). A saída de cada comando
+aparece no painel de baixo quando ele termina.
+
+**Instalando:** baixe o instalador na página de
+[Releases](https://github.com/danillo-ao/claude-profiler/releases):
+`claude-profiler-gui-macos.dmg` ou `claude-profiler-gui-windows-x64-setup.exe`.
+Depois de instalada, a GUI é atualizada junto com a CLI pelo
+`claude-profiler update`. O app não é assinado; no
+macOS, se ele for bloqueado como "danificado", rode
+`xattr -dr com.apple.quarantine "/Applications/Claude Profiler.app"`. No
+Windows, o SmartScreen pode pedir "Mais informações → Executar assim mesmo".
+
+**Compilando você mesmo** (requer [Rust](https://rustup.rs) e Node.js, no
+próprio macOS ou Windows):
+
+```bash
+cd gui
+npm install
+npx tauri build   # instaladores em gui/src-tauri/target/release/bundle/
+```
+
+**Publicando uma versão** (para o `update` levar a GUI aos usuários): crie e
+envie uma tag `v<versão>` (ex.: `git tag v1.6.0 && git push origin v1.6.0`). O
+workflow `gui` compila os dois instaladores com a versão da tag e os anexa à
+Release dela.
 
 ## Aliases de shell
 
@@ -482,6 +525,14 @@ aliases. Ao final, é reportada a transição de versão (ex.: `v1.0.0 → v1.1.
 
 Antes de reinstalar, é feito um backup da instalação atual; se a reinstalação
 falhar, o backup é restaurado automaticamente.
+
+Se a [GUI](#interface-gráfica-gui) estiver instalada, o `update` também a
+atualiza: compara a versão instalada com a da última
+[Release](https://github.com/danillo-ao/claude-profiler/releases) e, se forem
+diferentes, baixa o instalador e o aplica (no Windows, de forma silenciosa; se a
+GUI estiver aberta, ela fecha e reabre sozinha). Sem GUI instalada, nada muda.
+Se a GUI não puder ser atualizada, o `update` só avisa: a CLI continua
+atualizada.
 
 Para atualizar a partir de uma branch específica (ex.: testar uma versão em
 desenvolvimento):
@@ -545,8 +596,12 @@ claude-profiler/
 │   └── entitlements.plist     # entitlements usados no codesign ad-hoc
 ├── assets/
 │   └── icon_background.png    # fundo usado como base ao compor ícones
+├── gui/                       # app desktop (Tauri) que chama a CLI
+│   ├── src/index.html         # interface
+│   └── src-tauri/             # ponte Rust: roda o claude-profiler (wsl.exe no Windows)
 └── tests/
     ├── deps_test.sh          # testes de lib/deps.sh
+    ├── gui_bridge_test.sh    # testes da ponte GUI -> CLI
     ├── icon_test.sh          # testes de lib/icon.sh
     ├── json_valid_test.sh    # testes da validação de JSON
     ├── update_test.sh        # testes de lib/update.sh
@@ -656,9 +711,19 @@ aliases são preservados. Para remover tudo:
 
 ## Histórico de versões
 
+### 1.6.0
+
+- **GUI para macOS e Windows** — o app **Claude Profiler** (pasta `gui/`)
+  gerencia os perfis sem terminal, chamando a CLI instalada. Veja
+  [Interface gráfica (GUI)](#interface-gráfica-gui).
+- **Novo comando `icon`** — troca o ícone de um perfil full já criado.
+- **`login` agora se chama `redirect`** — mesmo comportamento (Windows: retorno
+  do login SSO no perfil certo).
+- **`update` atualiza também a GUI**, se instalada, a partir da última Release.
+
 ### 1.5.0
 
-- **Novo comando `login`** (Windows) — o retorno do login SSO (link
+- **Novo comando `redirect`** (Windows) — o retorno do login SSO (link
   `claude://`) passa a abrir no perfil, e não no Claude principal. Exige
   escolher o Claude Profiler como app padrão dos links CLAUDE uma vez. Veja
   [Login SSO no Windows](#login-sso-no-windows).

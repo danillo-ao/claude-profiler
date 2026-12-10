@@ -532,7 +532,7 @@ repair_one_wrapper() {
 # links claude:// (ProgId abaixo). O usuário o escolhe como padrão UMA vez nas
 # Configurações (o Windows protege essa escolha com hash; programas não podem
 # fazê-la). Fora do login, o comando repassa o link ao Claude principal, como
-# antes; durante `login`, aponta para o perfil.
+# antes; durante `redirect`, aponta para o perfil.
 WIN_PROTO_PROGID="ClaudeProfiler.claude"
 
 # win_protocol_set <comando>: registra o app e define o comando do link.
@@ -577,10 +577,10 @@ win_protocol_restore() {
   win_protocol_set "$(win_protocol_default_cmd)" 2>/dev/null || true
 }
 
-# profile_login <nome>
-profile_login() {
+# profile_redirect <nome>
+profile_redirect() {
   local raw_name="${1:-}"
-  [ -n "$raw_name" ] || cp_die "Uso: claude-profiler login <nome>"
+  [ -n "$raw_name" ] || cp_die "Uso: claude-profiler redirect <nome>"
   local id app_path config info target args
   id="$(profile_resolve_id "$raw_name")" || cp_die "Perfil '$raw_name' não encontrado"
   app_path="$(meta_get "$id" app)"
@@ -598,7 +598,7 @@ profile_login() {
     cp_log_warn "Falta um passo, feito uma única vez: escolher o 'Claude Profiler' para abrir links CLAUDE (hoje: ${choice:-nenhum})."
     printf '  Nas Configurações do Windows (abrindo agora): Aplicativos > Aplicativos padrão >\n'
     printf '  "Escolher padrões por tipo de link" > CLAUDE > Claude Profiler.\n'
-    printf '  Depois, rode de novo: claude-profiler login %s\n' "$id"
+    printf '  Depois, rode de novo: claude-profiler redirect %s\n' "$id"
     win_ps "Start-Process 'ms-settings:defaultapps'" >/dev/null 2>&1 || true
     return 1
   fi

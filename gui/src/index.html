@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Profiler</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f2; --panel: #fff; --text: #1d1c1a; --muted: #6b6862; --line: #e3e0da;
+    --accent: #a84d2d; --accent-text: #fff; --danger: #b3261e; --log: #1d1c1a; --log-text: #e8e6e1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1a18; --panel: #252421; --text: #ecebe8; --muted: #9c9891; --line: #393733; --log: #121110; --danger: #f2867e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text);
+         display: flex; flex-direction: column; height: 100vh; }
+  header { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 auto 0 0; }
+  button { font: inherit; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button.danger { color: var(--danger); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #banner { display: none; align-items: center; gap: 12px; padding: 10px 18px; background: var(--accent); color: var(--accent-text); }
+  #banner.show { display: flex; }
+  #banner span { flex: 1; }
+  main { flex: 1; overflow: auto; padding: 16px 18px; display: grid; gap: 10px; align-content: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; gap: 14px; align-items: flex-start; }
+  .card .body { flex: 1; min-width: 0; display: grid; gap: 8px; }
+  .icon { flex: none; width: 52px; height: 52px; border-radius: 12px; overflow: hidden; display: grid; place-items: center;
+          background: var(--accent); color: var(--accent-text); font-size: 22px; font-weight: 600; }
+  .icon img { width: 100%; height: 100%; object-fit: contain; }
+  .card .top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .card strong { font-size: 15px; }
+  .badge { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+  .meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .actions button { padding: 4px 10px; font-size: 13px; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 0; white-space: pre-wrap; }
+  #log { margin: 0; max-height: 34vh; min-height: 90px; overflow: auto; padding: 10px 18px; background: var(--log); color: var(--log-text);
+         font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
+  dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); padding: 18px; width: min(420px, 90vw); }
+  dialog::backdrop { background: rgb(0 0 0 / .35); }
+  dialog h2 { margin: 0 0 12px; font-size: 16px; }
+  dialog label { display: grid; gap: 4px; margin-bottom: 12px; }
+  dialog label.inline { display: flex; align-items: center; gap: 8px; }
+  input[type=text] { font: inherit; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row .meta { flex: 1; }
+  .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Claude Profiler</h1>
+  <button class="primary" id="add">+ Novo perfil</button>
+  <button id="import">Importar</button>
+  <button id="sync" title="Leva a versão atual do Claude Desktop a todos os perfis">Sincronizar</button>
+  <button id="doctor">Diagnóstico</button>
+  <button id="repair">Reparar tudo</button>
+  <button id="update" title="Atualiza o próprio claude-profiler">Atualizar ferramenta</button>
+</header>
+<div id="banner" role="status">
+  <span>Os links claude:// estão indo para o perfil. Faça o login (SSO) na janela dele e clique aqui quando terminar.</span>
+  <button id="loginDone">Concluí o login</button>
+</div>
+<main id="list" aria-live="polite"><p class="empty">Carregando…</p></main>
+<pre id="log" aria-live="polite" aria-label="Saída do claude-profiler"></pre>
+
+<dialog id="form">
+  <form method="dialog">
+    <h2 id="formTitle"></h2>
+    <label>Nome <input type="text" id="name" required autocomplete="off" placeholder="Trabalho"></label>
+    <div id="addFields">
+      <label class="inline"><input type="checkbox" id="wrapper"> Atalho leve (wrapper): não duplica o Claude, usa o ícone original</label>
+      <div class="row">
+        <button type="button" id="pickIcon">Escolher ícone…</button>
+        <span class="meta" id="iconPath">Ícone padrão do Claude</span>
+      </div>
+    </div>
+    <div class="buttons">
+      <button value="cancel" formnovalidate>Cancelar</button>
+      <button value="ok" class="primary">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const { invoke } = window.__TAURI__.core;
+const { open, save, ask } = window.__TAURI__.dialog;
+const isWin = navigator.userAgent.includes('Windows');
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+function setBusy(on) {
+  document.querySelectorAll('header button, main button').forEach((b) => (b.disabled = on));
+  document.body.style.cursor = on ? 'progress' : '';
+}
+
+// shortcut: a saída só aparece quando o comando termina (sync/add full podem levar minutos);
+// se isso incomodar, trocar por eventos do Tauri com streaming do stdout.
+async function run(args) {
+  setBusy(true);
+  $('#log').textContent = `$ claude-profiler ${args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}\nExecutando…`;
+  try {
+    const r = await invoke('run', { args });
+    $('#log').textContent = $('#log').textContent.replace(/Executando…$/, r.output || (r.ok ? 'Concluído.' : 'Falhou.'));
+    return r.ok;
+  } catch (e) {
+    $('#log').textContent += `\n${e}`;
+    return false;
+  } finally {
+    setBusy(false);
+    refresh();
+  }
+}
+
+async function refresh() {
+  let profiles;
+  try {
+    const r = await invoke('run', { args: ['__json'] });
+    if (!r.ok) throw r.output;
+    profiles = JSON.parse(r.output).profiles;
+  } catch (e) {
+    $('#list').innerHTML = `<p class="empty">${esc(e)}</p>`;
+    return;
+  }
+  if (!profiles.length) {
+    $('#list').innerHTML = '<p class="empty">Nenhum perfil ainda. Crie o primeiro em “+ Novo perfil”.</p>';
+    return;
+  }
+  $('#list').innerHTML = profiles.map((p) => `
+    <article class="card" data-id="${esc(p.id)}" data-name="${esc(p.name)}">
+      <div class="icon" data-icon="${esc(p.icon || '')}" aria-hidden="true">${esc(p.name.replace(/^Claude /, '').charAt(0).toUpperCase())}</div>
+      <div class="body">
+      <div class="top"><strong>${esc(p.name)}</strong>
+        <span class="badge">${p.type === 'wrapper' ? 'wrapper' : 'full'}</span>
+        <span class="meta">v${esc(p.version || '?')}</span></div>
+      <div class="meta">${esc(p.config)}</div>
+      <div class="actions">
+        <button data-act="open" class="primary">Abrir</button>
+        ${isWin ? '<button data-act="redirect" title="Manda o retorno do login SSO (links claude://) para este perfil">Redirect</button>' : ''}
+        <button data-act="rename">Renomear</button>
+        ${p.type === 'wrapper' ? '' : '<button data-act="icon">Trocar ícone</button>'}
+        <button data-act="export">Exportar</button>
+        <button data-act="repair">Reparar</button>
+        <button data-act="remove" class="danger">Remover</button>
+      </div>
+      </div>
+    </article>`).join('');
+  document.querySelectorAll('.icon[data-icon]:not([data-icon=""])').forEach(loadIcon);
+}
+
+// Ícones vêm da CLI em base64 (no Windows o arquivo está no WSL, fora do alcance do webview).
+const ICON_EXTS = isWin ? ['ico', 'png', 'jpg', 'jpeg', 'svg'] : ['icns', 'png', 'jpg', 'jpeg', 'svg'];
+const MIME = { png: 'image/png', icns: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', ico: 'image/x-icon' };
+const iconCache = new Map();
+async function loadIcon(el) {
+  const path = el.dataset.icon;
+  if (!iconCache.has(path)) {
+    iconCache.set(path, invoke('run', { args: ['__icon', path] }).then((r) =>
+      r.ok && r.output ? `data:${MIME[path.split('.').pop().toLowerCase()] || 'image/png'};base64,${r.output}` : null));
+  }
+  const src = await iconCache.get(path);
+  if (!src) return; // arquivo sumiu ou ilegível: fica a inicial
+  const img = new Image();
+  img.alt = '';
+  img.onload = () => el.replaceChildren(img);
+  img.src = src;
+}
+
+// Formulário compartilhado por "novo perfil" e "renomear". Devolve null se cancelado.
+let iconFile = null;
+function askForm(title, { add = false, name = '' } = {}) {
+  $('#formTitle').textContent = title;
+  $('#addFields').hidden = !add;
+  $('#name').value = name;
+  $('#wrapper').checked = false;
+  iconFile = null;
+  $('#iconPath').textContent = 'Ícone padrão do Claude';
+  $('#pickIcon').disabled = false;
+  const dlg = $('#form');
+  dlg.returnValue = '';
+  dlg.showModal();
+  return new Promise((resolve) => dlg.addEventListener('close', () => {
+    const value = $('#name').value.trim();
+    resolve(dlg.returnValue === 'ok' && value ? { name: value, wrapper: $('#wrapper').checked, icon: iconFile } : null);
+  }, { once: true }));
+}
+
+$('#wrapper').onchange = (e) => {
+  $('#pickIcon').disabled = e.target.checked;
+  if (e.target.checked) { iconFile = null; $('#iconPath').textContent = 'Ícone padrão do Claude'; }
+};
+$('#pickIcon').onclick = async () => {
+  const file = await open({ filters: [{ name: 'Imagem', extensions: ICON_EXTS }] });
+  if (file) { iconFile = file; $('#iconPath').textContent = file; }
+};
+
+$('#add').onclick = async () => {
+  const f = await askForm('Novo perfil', { add: true });
+  if (!f) return;
+  const args = ['add', f.name];
+  if (f.wrapper) args.push('--wrapper');
+  if (f.icon) args.push('--icon', f.icon);
+  run(args);
+};
+$('#import').onclick = async () => {
+  const file = await open({ filters: [{ name: 'Perfil exportado', extensions: ['zip'] }] });
+  if (file) run(['import', file]);
+};
+$('#sync').onclick = () => run(['sync']);
+$('#doctor').onclick = () => run(['doctor']);
+$('#repair').onclick = () => run(['repair']);
+$('#update').onclick = () => run(['update']);
+$('#loginDone').onclick = () => invoke('finish_redirect');
+
+$('#list').onclick = async (e) => {
+  const act = e.target.dataset?.act;
+  if (!act) return;
+  const { id, name } = e.target.closest('.card').dataset;
+  if (act === 'open') return run(['open', id]);
+  if (act === 'repair') return run(['repair', id]);
+  if (act === 'redirect') {
+    $('#banner').classList.add('show');
+    await run(['redirect', id]);
+    return $('#banner').classList.remove('show');
+  }
+  if (act === 'icon') {
+    const file = await open({ filters: [{ name: 'Imagem', extensions: ICON_EXTS }] });
+    if (!file) return;
+    iconCache.clear(); // o caminho pode ser o mesmo de antes, com outra imagem
+    return run(['icon', id, file]);
+  }
+  if (act === 'rename') {
+    const f = await askForm(`Renomear ${name}`, { name: name.replace(/^Claude /, '') });
+    if (f) run(['rename', id, f.name]);
+  }
+  if (act === 'export') {
+    const dest = await save({ defaultPath: `${id}.claude-profiler.zip`, filters: [{ name: 'Zip', extensions: ['zip'] }] });
+    if (dest) run(['export', id, dest]);
+  }
+  if (act === 'remove') {
+    if (!(await ask(`Remover o perfil "${name}"?`, { title: 'Remover perfil', kind: 'warning', okLabel: 'Remover', cancelLabel: 'Cancelar' }))) return;
+    const wipe = await ask('Apagar também as conversas e a configuração desse perfil? Isso não pode ser desfeito.',
+      { title: 'Configuração do perfil', kind: 'warning', okLabel: 'Apagar tudo', cancelLabel: 'Manter configuração' });
+    run(wipe ? ['remove', id, '--yes'] : ['remove', id, '--yes', '--keep-config']);
+  }
+};
+
+refresh();
+</script>
+</body>
+</html>

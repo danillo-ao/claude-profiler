@@ -1,0 +1,12 @@
+{
+  "name": "claude-profiler-gui",
+  "private": true,
+  "version": "1.6.0",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

@@ -16,7 +16,8 @@ Uso:
   claude-profiler remove <nome> [--keep-config] [--yes]
   claude-profiler rename <antigo> <novo>
   claude-profiler open <nome> [-- args...]
-  claude-profiler login <nome>            (Windows: login SSO no perfil)
+  claude-profiler icon <nome> <arquivo>
+  claude-profiler redirect <nome>         (Windows: login SSO no perfil)
   claude-profiler aliases
   claude-profiler sync
   claude-profiler doctor
@@ -61,8 +62,11 @@ cp_main() {
     open)
       profile_open "$@"
       ;;
-    login)
-      profile_login "$@"
+    icon)
+      profile_icon "$@"
+      ;;
+    redirect)
+      profile_redirect "$@"
       ;;
     aliases)
       alias_list

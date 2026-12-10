@@ -125,5 +125,85 @@ update_perform() {
   else
     cp_log_success "claude-profiler atualizado: v$old_version → v$new_version."
   fi
+
+  # A CLI já está atualizada: um problema com a GUI só gera aviso.
+  update_gui "$tmp" || cp_log_warn "Não foi possível atualizar a GUI; a CLI foi atualizada normalmente."
   return 0
+}
+
+# Release de onde vêm os instaladores da GUI (publicados pelo workflow gui.yml).
+update_gui_release_url() {
+  printf '%s' "${CP_GUI_RELEASE_URL:-https://github.com/$CP_REPO_SLUG/releases/latest}"
+}
+
+# Versão instalada da GUI (vazio se não der para ler).
+update_gui_installed_version() {
+  case "$CP_PLATFORM" in
+    macos) defaults read "$1/Contents/Info" CFBundleShortVersionString 2>/dev/null ;;
+    windows) win_ps "(Get-Item $(win_psq "$(win_path "$1")")).VersionInfo.ProductVersion" 2>/dev/null ;;
+  esac
+}
+
+# update_gui <tmp>
+#
+# Se a GUI (Claude Profiler) estiver instalada, troca-a pela versão da última
+# Release do GitHub, quando for diferente da instalada. Sem GUI instalada,
+# não faz nada.
+update_gui() {
+  local tmp="$1" app asset
+  case "$CP_PLATFORM" in
+    macos)
+      app="${CP_GUI_APP:-/Applications/Claude Profiler.app}"
+      asset="claude-profiler-gui-macos.dmg" ;;
+    windows)
+      app="${CP_GUI_APP:-${WIN_LOCALAPPDATA:-}/Claude Profiler/claude-profiler-gui.exe}"
+      asset="claude-profiler-gui-windows-x64-setup.exe"
+      tmp="${WIN_LOCALAPPDATA:-}/Temp" ;; # o instalador precisa rodar de uma pasta do Windows
+    *) return 0 ;;
+  esac
+  [ -e "$app" ] || return 0
+
+  # /releases/latest redireciona para /releases/tag/v<versão>.
+  local url latest installed
+  url="$(update_gui_release_url)"
+  latest="$(curl -fsI "$url" | tr -d '\r' | sed -n 's|^[Ll]ocation: .*/releases/tag/v\{0,1\}||p')"
+  if [ -z "$latest" ]; then
+    cp_log_warn "Nenhuma release da GUI encontrada em $url; GUI mantida como está."
+    return 0
+  fi
+  installed="$(update_gui_installed_version "$app" | tr -d '\r')"
+  if [ "$installed" = "$latest" ]; then
+    cp_log_success "GUI já está na v$latest."
+    return 0
+  fi
+
+  local file="$tmp/$asset"
+  cp_log_info "Atualizando a GUI: v${installed:-?} → v$latest ..."
+  curl -fsSL "$url/download/$asset" -o "$file" || { cp_log_error "Falha ao baixar $url/download/$asset"; return 1; }
+
+  local rc=0
+  case "$CP_PLATFORM" in
+    windows)
+      # /S: instalação silenciosa por cima da atual. Ela fecha a GUI aberta (inclusive
+      # a que pediu o update), então a reabrimos depois.
+      win_ps "\$open = Get-Process claude-profiler-gui -ErrorAction SilentlyContinue
+Start-Process -Wait -FilePath $(win_psq "$(win_path "$file")") -ArgumentList '/S'
+if (\$open) { Start-Process $(win_psq "$(win_path "$app")") }" >/dev/null || rc=$?
+      ;;
+    macos)
+      local mnt="$tmp/gui-dmg"
+      mkdir -p "$mnt"
+      if hdiutil attach -nobrowse -quiet -mountpoint "$mnt" "$file"; then
+        # Copia ao lado antes de trocar: se a cópia falhar, a GUI atual fica intacta.
+        rm -rf "$app.new"
+        { ditto "$mnt/Claude Profiler.app" "$app.new" && rm -rf "$app" && mv "$app.new" "$app"; } || rc=$?
+        hdiutil detach -quiet "$mnt" || true
+      else
+        rc=1
+      fi
+      ;;
+  esac
+  rm -f "$file"
+  [ "$rc" -eq 0 ] || return "$rc"
+  cp_log_success "GUI atualizada para a v$latest."
 }
