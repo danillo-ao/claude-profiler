@@ -234,6 +234,12 @@ profile_open() {
   fi
 }
 
+# profile_login <nome> — só existe no Windows (ver lib/windows.sh), onde o
+# retorno do login SSO (link claude://) iria para a instância principal.
+profile_login() {
+  cp_die "'login' só é necessário no Windows. No macOS, faça o login direto na janela do perfil."
+}
+
 # Lista todos os perfis cadastrados em formato simples.
 profile_list() {
   local count

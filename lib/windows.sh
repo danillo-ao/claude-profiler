@@ -520,3 +520,103 @@ repair_one_wrapper() {
   fi
   win_write_launcher "$app" "$config" "wrapper" "$name"
 }
+
+# --- Login SSO: links claude:// -------------------------------------------------
+#
+# O retorno do login SSO chega como um link claude://. O Claude da Microsoft
+# Store registra esse protocolo para o próprio pacote, e o Windows entrega o
+# link sempre à instância principal (sem --user-data-dir). O registro em
+# HKCU\Software\Classes\claude que o app também grava é ignorado.
+#
+# Para desviar o link, o claude-profiler se registra como um app que abre
+# links claude:// (ProgId abaixo). O usuário o escolhe como padrão UMA vez nas
+# Configurações (o Windows protege essa escolha com hash; programas não podem
+# fazê-la). Fora do login, o comando repassa o link ao Claude principal, como
+# antes; durante `login`, aponta para o perfil.
+WIN_PROTO_PROGID="ClaudeProfiler.claude"
+
+# win_protocol_set <comando>: registra o app e define o comando do link.
+win_protocol_set() {
+  win_ps "
+function K(\$p) { if (-not (Test-Path \$p)) { New-Item \$p -Force | Out-Null } }
+\$c = 'HKCU:\Software\Classes\\$WIN_PROTO_PROGID'
+K \"\$c\shell\open\command\"
+Set-ItemProperty \$c '(default)' 'URL:claude (Claude Profiler)'
+Set-ItemProperty \$c 'URL Protocol' ''
+# Sem nome próprio, o Windows lista este app como \"Claude\" (nome do exe do
+# comando), igual ao Claude da Store, e não dá para escolher o certo.
+K \"\$c\Application\"
+Set-ItemProperty \"\$c\Application\" 'ApplicationName' 'Claude Profiler'
+Set-ItemProperty \"\$c\shell\open\" 'FriendlyAppName' 'Claude Profiler'
+Set-ItemProperty \"\$c\shell\open\command\" '(default)' $(win_psq "$1")
+\$a = 'HKCU:\Software\ClaudeProfiler\Capabilities'
+K \"\$a\URLAssociations\"
+Set-ItemProperty \$a 'ApplicationName' 'Claude Profiler'
+Set-ItemProperty \$a 'ApplicationDescription' 'Abre links claude:// no perfil certo do Claude'
+Set-ItemProperty \"\$a\URLAssociations\" 'claude' '$WIN_PROTO_PROGID'
+K 'HKCU:\Software\RegisteredApplications'
+Set-ItemProperty 'HKCU:\Software\RegisteredApplications' 'Claude Profiler' 'Software\ClaudeProfiler\Capabilities'" >/dev/null
+}
+
+# ProgId escolhido pelo usuário para links claude://. O Windows 11 recente
+# grava em UserChoiceLatest\ProgId; versões anteriores, em UserChoice.
+win_protocol_choice() {
+  win_ps "
+\$k = 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\claude'
+\$p = (Get-ItemProperty \"\$k\UserChoiceLatest\ProgId\" -ErrorAction SilentlyContinue).ProgId
+if (-not \$p) { \$p = (Get-ItemProperty \"\$k\UserChoice\" -ErrorAction SilentlyContinue).ProgId }
+\$p"
+}
+
+# Comando que repassa o link ao Claude principal (comportamento normal).
+win_protocol_default_cmd() {
+  printf '"%s" -- "%%1"' "$(win_path "$CP_WIN_LAUNCH_EXE")"
+}
+
+win_protocol_restore() {
+  win_protocol_set "$(win_protocol_default_cmd)" 2>/dev/null || true
+}
+
+# profile_login <nome>
+profile_login() {
+  local raw_name="${1:-}"
+  [ -n "$raw_name" ] || cp_die "Uso: claude-profiler login <nome>"
+  local id app_path config info target args
+  id="$(profile_resolve_id "$raw_name")" || cp_die "Perfil '$raw_name' não encontrado"
+  app_path="$(meta_get "$id" app)"
+  config="$(meta_get "$id" config)"
+  [ -e "$app_path" ] || cp_die "Atalho não encontrado em $app_path (rode 'claude-profiler repair')"
+
+  info="$(win_shortcut_read "$app_path")"
+  target="$(printf '%s\n' "$info" | sed -n 1p)"
+  args="$(printf '%s\n' "$info" | sed -n 2p)"
+
+  win_protocol_set "$(win_protocol_default_cmd)"
+  local choice
+  choice="$(win_protocol_choice)"
+  if [ "$choice" != "$WIN_PROTO_PROGID" ]; then
+    cp_log_warn "Falta um passo, feito uma única vez: escolher o 'Claude Profiler' para abrir links CLAUDE (hoje: ${choice:-nenhum})."
+    printf '  Nas Configurações do Windows (abrindo agora): Aplicativos > Aplicativos padrão >\n'
+    printf '  "Escolher padrões por tipo de link" > CLAUDE > Claude Profiler.\n'
+    printf '  Depois, rode de novo: claude-profiler login %s\n' "$id"
+    win_ps "Start-Process 'ms-settings:defaultapps'" >/dev/null 2>&1 || true
+    return 1
+  fi
+
+  # Aconteça o que acontecer (Enter, Ctrl+C, erro), os links voltam ao
+  # Claude principal.
+  trap 'win_protocol_restore' EXIT
+  trap 'win_protocol_restore; exit 130' INT TERM
+  win_protocol_set "\"$target\" $args -- \"%1\""
+
+  cp_is_profile_running "$app_path" "" "$config/user-data" || profile_open "$id"
+
+  printf '\nOs links claude:// agora abrem no perfil "%s".\n' "$(meta_get "$id" name)"
+  printf 'Faça o login (SSO) na janela desse perfil. Quando o login terminar,\n'
+  printf 'pressione Enter aqui para devolver os links ao Claude principal. '
+  read -r _ || true
+
+  win_protocol_restore
+  trap - EXIT INT TERM
+  cp_log_success "Links claude:// devolvidos ao Claude principal."
+}

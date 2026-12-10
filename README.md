@@ -317,6 +317,34 @@ pode ficar aberto ao mesmo tempo que o Claude original e os outros perfis.
 Para desinstalar, veja [Desinstalação](#desinstalação) (os comandos são os
 mesmos, rodando no WSL).
 
+### Login SSO no Windows
+
+No login por SSO, o navegador devolve o resultado ao app por um link
+`claude://`. O Windows entrega esse link sempre ao Claude **principal**, então
+o login de um perfil cai na instância errada. Para logar um perfil, use:
+
+```bash
+claude-profiler login Trabalho
+```
+
+Na primeira vez, o comando registra o **Claude Profiler** como um app capaz de
+abrir links `claude://` e abre as Configurações do Windows. Lá, escolha-o como
+padrão, **uma única vez** (o Windows não deixa programas fazerem essa escolha
+sozinhos):
+
+> Aplicativos → Aplicativos padrão → **Escolher padrões por tipo de link** →
+> **CLAUDE** → **Claude Profiler**
+
+Depois rode `claude-profiler login Trabalho` de novo. Ele abre o perfil (se
+ainda não estiver aberto) e passa a mandar os links `claude://` para ele. Faça o
+login SSO na janela do perfil e, quando terminar, pressione Enter no terminal:
+os links voltam para o Claude principal (isso também acontece se você
+interromper com Ctrl+C).
+
+Fora do `login`, o Claude Profiler só repassa os links ao Claude principal, então
+nada muda no uso normal. Para desfazer a escolha, selecione **Claude** de novo
+no mesmo lugar das Configurações.
+
 ### Como os perfis ficam no Windows
 
 | macOS | Windows |
@@ -369,6 +397,7 @@ claude-profiler add <nome> [--icon arquivo.png] [--force] [--wrapper]
 claude-profiler remove <nome> [--keep-config] [--yes]
 claude-profiler rename <antigo> <novo>
 claude-profiler open <nome> [-- args...]
+claude-profiler login <nome>
 claude-profiler aliases
 claude-profiler sync
 claude-profiler doctor
@@ -397,6 +426,9 @@ claude-profiler help
   e atualiza o alias, preservando o histórico de conversas.
 - **`open`** — abre o `.app` do perfil (`open -a`), opcionalmente
   repassando argumentos extras após `--`.
+- **`login`** (só Windows) — faz o retorno do login SSO (link `claude://`)
+  abrir no perfil, em vez de no Claude principal. Veja
+  [Login SSO no Windows](#login-sso-no-windows).
 - **`aliases`** — mostra os aliases atualmente definidos em
   `~/.zshrc_claude_aliases`.
 - **`sync`** — recria **todos** os bundles a partir do
@@ -623,6 +655,13 @@ aliases são preservados. Para remover tudo:
 ```
 
 ## Histórico de versões
+
+### 1.5.0
+
+- **Novo comando `login`** (Windows) — o retorno do login SSO (link
+  `claude://`) passa a abrir no perfil, e não no Claude principal. Exige
+  escolher o Claude Profiler como app padrão dos links CLAUDE uma vez. Veja
+  [Login SSO no Windows](#login-sso-no-windows).
 
 ### 1.4.0
 
