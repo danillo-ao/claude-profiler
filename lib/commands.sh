@@ -24,6 +24,7 @@ Uso:
   claude-profiler import <arquivo.zip> [--force]
   claude-profiler status
   claude-profiler update [--branch <nome>]
+  claude-profiler deps
   claude-profiler version
   claude-profiler help
 
@@ -83,6 +84,9 @@ cp_main() {
       ;;
     update)
       update_run "$@"
+      ;;
+    deps)
+      deps_run
       ;;
     version|--version|-v)
       printf 'claude-profiler v%s\n' "$CP_VERSION"

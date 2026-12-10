@@ -55,6 +55,8 @@ source "$CP_SCRIPT_DIR/lib/export.sh"
 source "$CP_SCRIPT_DIR/lib/import.sh"
 # shellcheck source=lib/update.sh
 source "$CP_SCRIPT_DIR/lib/update.sh"
+# shellcheck source=lib/deps.sh
+source "$CP_SCRIPT_DIR/lib/deps.sh"
 # shellcheck source=lib/commands.sh
 source "$CP_SCRIPT_DIR/lib/commands.sh"
 

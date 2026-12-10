@@ -69,13 +69,18 @@ doctor_check_environment() {
   cp_has_cmd defaults && doctor_ok "dependência obrigatória disponível: defaults" \
     || doctor_fail "dependência obrigatória ausente: defaults"
 
-  for cmd in jq fileicon convert magick; do
+  for cmd in jq fileicon; do
     if cp_has_cmd "$cmd"; then
       doctor_ok "dependência opcional disponível: $cmd"
     else
       doctor_warn "dependência opcional ausente: $cmd (funcionalidade reduzida, não bloqueante)"
     fi
   done
+  if deps_has_imagemagick; then
+    doctor_ok "dependência opcional disponível: ImageMagick (magick/convert)"
+  else
+    doctor_warn "dependência opcional ausente: ImageMagick, usado só para ícones .svg (instale com: claude-profiler deps)"
+  fi
 }
 
 doctor_check_db() {

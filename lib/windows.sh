@@ -445,13 +445,16 @@ doctor_check_environment() {
     doctor_fail "dependência obrigatória ausente: wslpath (WSL) ou cygpath (Git Bash)"
   fi
 
-  for cmd in jq magick convert; do
-    if cp_has_cmd "$cmd"; then
-      doctor_ok "dependência opcional disponível: $cmd"
-    else
-      doctor_warn "dependência opcional ausente: $cmd (funcionalidade reduzida, não bloqueante)"
-    fi
-  done
+  if cp_has_cmd jq; then
+    doctor_ok "dependência opcional disponível: jq"
+  else
+    doctor_warn "dependência opcional ausente: jq (funcionalidade reduzida, não bloqueante)"
+  fi
+  if deps_has_imagemagick; then
+    doctor_ok "dependência opcional disponível: ImageMagick (magick/convert)"
+  else
+    doctor_warn "dependência opcional ausente: ImageMagick, usado só para ícones .svg (instale com: claude-profiler deps)"
+  fi
 }
 
 # doctor_check_bundle <lnk> <type> <config>

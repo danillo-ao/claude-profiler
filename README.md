@@ -279,8 +279,9 @@ cd claude-profiler
 claude-profiler doctor
 ```
 
-A seção "Ambiente" deve mostrar `Claude Desktop encontrado`. Avisos sobre
-`magick`/`convert` podem ser ignorados (só são usados para ícones `.svg`).
+A seção "Ambiente" deve mostrar `Claude Desktop encontrado`. O aviso sobre o
+ImageMagick pode ser ignorado (ele só é usado para ícones `.svg`); para
+instalá-lo, rode `claude-profiler deps` (pede a senha do `sudo`).
 
 **6. Crie seus perfis:**
 
@@ -376,6 +377,7 @@ claude-profiler export <nome> [destino.zip]
 claude-profiler import <arquivo.zip> [--force]
 claude-profiler status
 claude-profiler update [--branch <nome>]
+claude-profiler deps
 claude-profiler version
 claude-profiler help
 ```
@@ -416,6 +418,10 @@ claude-profiler help
   Requer `curl` e `tar` (ambos nativos do macOS) e que o repositório seja
   público. Não confundir com `sync`, que atualiza os bundles de perfil a
   partir do Claude Desktop.
+- **`deps`** — instala o ImageMagick (comandos `magick`/`convert`), a
+  dependência opcional usada para ícones `.svg`: via `brew` no macOS,
+  `sudo apt-get` no WSL e `winget` no Git Bash. Não faz nada se já estiver
+  instalado.
 
 ## Aliases de shell
 
@@ -495,6 +501,7 @@ claude-profiler/
 │   ├── export.sh              # export para .zip
 │   ├── import.sh              # import de .zip
 │   ├── update.sh              # auto-atualização da ferramenta (comando update)
+│   ├── deps.sh                # instala dependências opcionais (comando deps)
 │   ├── doctor.sh               # diagnóstico
 │   ├── repair.sh                # correção automática
 │   ├── status.sh                # tabela de status
@@ -507,6 +514,7 @@ claude-profiler/
 ├── assets/
 │   └── icon_background.png    # fundo usado como base ao compor ícones
 └── tests/
+    ├── deps_test.sh          # testes de lib/deps.sh
     ├── icon_test.sh          # testes de lib/icon.sh
     ├── json_valid_test.sh    # testes da validação de JSON
     ├── update_test.sh        # testes de lib/update.sh
@@ -535,7 +543,7 @@ funcionamento):
 - `fileicon` (`brew install fileicon`) — aplica ícones customizados sem
   precisar gerar `.icns` manualmente.
 - ImageMagick (`convert`/`magick`) — necessário apenas para converter
-  ícones `.svg`.
+  ícones `.svg`. Instale com `claude-profiler deps`.
 
 Se uma dependência opcional estiver ausente, o `claude-profiler` degrada
 graciosamente (ex: ícone customizado é ignorado com aviso, mantendo o
@@ -615,6 +623,14 @@ aliases são preservados. Para remover tudo:
 ```
 
 ## Histórico de versões
+
+### 1.4.0
+
+- **Novo comando `deps`** — instala o ImageMagick (`magick`/`convert`), usado
+  para ícones `.svg`: `brew` no macOS, `sudo apt-get` no WSL, `winget` no Git
+  Bash.
+- O `doctor` passa a mostrar um único item para o ImageMagick (basta `magick`
+  ou `convert`), com a dica de instalar via `claude-profiler deps`.
 
 ### 1.3.0
 
