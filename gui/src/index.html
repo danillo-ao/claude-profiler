@@ -28,8 +28,8 @@
   #banner.show { display: flex; }
   #banner span { flex: 1; }
   main { flex: 1; overflow: auto; padding: 16px 18px; display: grid; gap: 10px; align-content: start; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; gap: 14px; align-items: flex-start; }
-  .card .body { flex: 1; min-width: 0; display: grid; gap: 8px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .card .body { flex: 1 1 220px; min-width: 0; display: grid; gap: 4px; }
   .icon { flex: none; width: 52px; height: 52px; border-radius: 12px; overflow: hidden; display: grid; place-items: center;
           background: var(--accent); color: var(--accent-text); font-size: 22px; font-weight: 600; }
   .icon img { width: 100%; height: 100%; object-fit: contain; }
@@ -37,8 +37,15 @@
   .card strong { font-size: 15px; }
   .badge { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
   .meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
-  .actions button { padding: 4px 10px; font-size: 13px; }
+  .actions { display: flex; gap: 6px; align-items: center; margin-left: auto; position: relative; }
+  .actions > button { padding: 5px 12px; font-size: 13px; }
+  .actions > .more { align-self: stretch; padding: 0 9px; font-size: 16px; line-height: 1; letter-spacing: 1px; }
+  .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 190px; padding: 4px; display: grid;
+          background: var(--panel); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 24px rgb(0 0 0 / .25); }
+  .menu[hidden] { display: none; }
+  .menu button { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 6px; font-size: 13px; }
+  .menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--bg); outline: none; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
   .empty { color: var(--muted); text-align: center; padding: 40px 0; white-space: pre-wrap; }
   #log { margin: 0; max-height: 34vh; min-height: 90px; overflow: auto; padding: 10px 18px; background: var(--log); color: var(--log-text);
          font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
@@ -136,19 +143,24 @@ async function refresh() {
     <article class="card" data-id="${esc(p.id)}" data-name="${esc(p.name)}">
       <div class="icon" data-icon="${esc(p.icon || '')}" aria-hidden="true">${esc(p.name.replace(/^Claude /, '').charAt(0).toUpperCase())}</div>
       <div class="body">
-      <div class="top"><strong>${esc(p.name)}</strong>
-        <span class="badge">${p.type === 'wrapper' ? 'wrapper' : 'full'}</span>
-        <span class="meta">v${esc(p.version || '?')}</span></div>
-      <div class="meta">${esc(p.config)}</div>
+        <div class="top"><strong>${esc(p.name)}</strong>
+          <span class="badge">${p.type === 'wrapper' ? 'wrapper' : 'full'}</span>
+          <span class="meta">v${esc(p.version || '?')}</span></div>
+        <div class="meta">${esc(p.config)}</div>
+      </div>
       <div class="actions">
         <button data-act="open" class="primary">Abrir</button>
-        ${isWin ? '<button data-act="redirect" title="Manda o retorno do login SSO (links claude://) para este perfil">Redirect</button>' : ''}
-        <button data-act="rename">Renomear</button>
-        ${p.type === 'wrapper' ? '' : '<button data-act="icon">Trocar ícone</button>'}
-        <button data-act="export">Exportar</button>
-        <button data-act="repair">Reparar</button>
-        <button data-act="remove" class="danger">Remover</button>
-      </div>
+        <button data-act="stop" title="Fecha todas as janelas e processos deste perfil">Encerrar</button>
+        <button class="more" data-menu aria-haspopup="menu" aria-expanded="false" aria-label="Mais ações de ${esc(p.name)}" title="Mais ações">⋯</button>
+        <div class="menu" role="menu" hidden>
+          ${isWin ? '<button role="menuitem" data-act="redirect" title="Manda o retorno do login SSO (links claude://) para este perfil">Redirect (login SSO)</button>' : ''}
+          <button role="menuitem" data-act="rename">Renomear…</button>
+          ${p.type === 'wrapper' ? '' : '<button role="menuitem" data-act="icon">Trocar ícone…</button>'}
+          <button role="menuitem" data-act="export">Exportar…</button>
+          <button role="menuitem" data-act="repair">Reparar</button>
+          <hr>
+          <button role="menuitem" data-act="remove" class="danger">Remover…</button>
+        </div>
       </div>
     </article>`).join('');
   document.querySelectorAll('.icon[data-icon]:not([data-icon=""])').forEach(loadIcon);
@@ -218,12 +230,40 @@ $('#repair').onclick = () => run(['repair']);
 $('#update').onclick = () => run(['update']);
 $('#loginDone').onclick = () => invoke('finish_redirect');
 
+// Menu "⋯" de cada card: abre um por vez; fecha ao escolher, clicar fora ou com Esc.
+function closeMenus(except) {
+  document.querySelectorAll('.menu:not([hidden])').forEach((m) => {
+    if (m === except) return;
+    m.hidden = true;
+    m.previousElementSibling.setAttribute('aria-expanded', 'false');
+  });
+}
+document.addEventListener('click', (e) => {
+  const toggle = e.target.closest('[data-menu]');
+  const menu = toggle?.nextElementSibling;
+  closeMenus(menu);
+  if (!menu) return;
+  menu.hidden = !menu.hidden;
+  toggle.setAttribute('aria-expanded', String(!menu.hidden));
+  if (!menu.hidden) menu.querySelector('button')?.focus();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const open = document.querySelector('.menu:not([hidden])');
+  if (open) { closeMenus(); open.previousElementSibling.focus(); }
+});
+
 $('#list').onclick = async (e) => {
   const act = e.target.dataset?.act;
   if (!act) return;
   const { id, name } = e.target.closest('.card').dataset;
   if (act === 'open') return run(['open', id]);
   if (act === 'repair') return run(['repair', id]);
+  if (act === 'stop') {
+    if (await ask(`Encerrar todos os processos de "${name}"? As janelas dele serão fechadas.`,
+      { title: 'Encerrar perfil', kind: 'warning', okLabel: 'Encerrar', cancelLabel: 'Cancelar' })) run(['stop', id]);
+    return;
+  }
   if (act === 'redirect') {
     $('#banner').classList.add('show');
     await run(['redirect', id]);

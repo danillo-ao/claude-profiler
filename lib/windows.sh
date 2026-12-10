@@ -281,6 +281,11 @@ bundle_create_wrapper() {
   cp_log_success "Casca criada: $app_path"
 }
 
+# win_payload_in_use <pasta>: algum claude.exe está rodando de dentro dela?
+win_payload_in_use() {
+  [ -n "$(win_ps "Get-CimInstance Win32_Process -Filter \"Name='$WIN_EXE'\" | Where-Object { \$_.ExecutablePath -like $(win_psq "$(win_path "$1")\\*") } | Select-Object -First 1 -ExpandProperty ProcessId" 2>/dev/null)" ]
+}
+
 # Remove o atalho e, em perfis full, a cópia local do Claude.
 bundle_remove() {
   local app_path="$1" payload name
@@ -290,6 +295,11 @@ bundle_remove() {
   [ -n "$name" ] || return 0
 
   [ -e "$app_path" ] || [ -d "$payload" ] || return 0
+  # O Windows trava os arquivos de um perfil aberto: o rm apagaria só parte
+  # da cópia e deixaria o perfil quebrado. Checa antes de apagar qualquer coisa.
+  if [ -d "$payload" ] && win_payload_in_use "$payload"; then
+    cp_die "O perfil '$name' está aberto. Feche-o (inclusive na bandeja do sistema) e tente de novo."
+  fi
   rm -f "$app_path"
   rm -rf "$payload"
   cp_log_success "Perfil removido do disco: $app_path"
@@ -575,6 +585,27 @@ win_protocol_default_cmd() {
 
 win_protocol_restore() {
   win_protocol_set "$(win_protocol_default_cmd)" 2>/dev/null || true
+}
+
+# profile_stop <nome> — encerra os claude.exe do perfil: os que usam o
+# --user-data-dir dele (full e wrapper) e os que rodam da cópia local (full).
+profile_stop() {
+  local raw_name="${1:-}"
+  [ -n "$raw_name" ] || cp_die "Uso: claude-profiler stop <nome>"
+  local id app_path udd n
+  id="$(profile_resolve_id "$raw_name")" || cp_die "Perfil '$raw_name' não encontrado"
+  app_path="$(meta_get "$id" app)"
+  udd="$(meta_get "$id" config)/user-data"
+  n="$(win_ps "\$p = Get-CimInstance Win32_Process -Filter \"Name='$WIN_EXE'\" | Where-Object {
+  \$_.CommandLine -like $(win_psq "*--user-data-dir=*$(win_path "$udd")*") -or
+  \$_.ExecutablePath -like $(win_psq "$(win_path "$(win_payload_dir "$app_path")")\\*") }
+\$p | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }
+(\$p | Measure-Object).Count")" || cp_die "Não foi possível consultar os processos do Windows."
+  if [ "${n:-0}" -gt 0 ]; then
+    cp_log_success "Perfil '$id' encerrado ($n processos)."
+  else
+    cp_log_info "Perfil '$id' não está aberto."
+  fi
 }
 
 # profile_redirect <nome>

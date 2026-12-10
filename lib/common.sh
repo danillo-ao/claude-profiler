@@ -8,7 +8,7 @@
 [ -n "${CP_COMMON_SH_LOADED:-}" ] && return 0
 CP_COMMON_SH_LOADED=1
 
-CP_VERSION="1.6.0"
+CP_VERSION="1.6.1"
 
 # --- Diretórios e caminhos padrão -------------------------------------------
 CP_HOME="${CP_HOME:-$HOME/.claude-profiler}"

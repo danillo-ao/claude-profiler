@@ -255,6 +255,26 @@ profile_icon() {
   meta_update_field "$id" "icon" "$icon_source"
 }
 
+# profile_stop <nome> — encerra os processos do perfil, com o mesmo critério de
+# cp_is_profile_running: o binário do próprio bundle (full) ou o
+# --user-data-dir do perfil (wrapper, que roda o Claude original).
+profile_stop() {
+  local raw_name="${1:-}"
+  [ -n "$raw_name" ] || cp_die "Uso: claude-profiler stop <nome>"
+  local id pattern
+  id="$(profile_resolve_id "$raw_name")" || cp_die "Perfil '$raw_name' não encontrado"
+  if [ "$(meta_get "$id" type)" = "wrapper" ]; then
+    pattern="--user-data-dir=$(meta_get "$id" config)/user-data"
+  else
+    pattern="$(meta_get "$id" app)/Contents/MacOS/"
+  fi
+  if pkill -f -- "$pattern"; then
+    cp_log_success "Perfil '$id' encerrado."
+  else
+    cp_log_info "Perfil '$id' não está aberto."
+  fi
+}
+
 # profile_redirect <nome> — só existe no Windows (ver lib/windows.sh), onde o
 # retorno do login SSO (link claude://) iria para a instância principal.
 profile_redirect() {

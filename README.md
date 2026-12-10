@@ -382,8 +382,10 @@ esconderia os dados do perfil de `remove` e `export`.
   (ou `repair`); o `doctor` avisa.
 - Na barra de tarefas, as janelas dos perfis podem se agrupar com as do Claude
   original (o app define a própria identidade de janela).
-- `rename` e `remove` falham em perfis abertos (o Windows trava os arquivos em
-  uso): feche o perfil antes.
+- `remove`, `rename`, `sync` e `repair` recusam perfis full abertos, sem apagar
+  nada (o Windows trava os arquivos em uso): feche o perfil, inclusive na bandeja
+  do sistema, ou use `claude-profiler stop <nome>` / o botão **Encerrar** da
+  GUI, e rode de novo.
 
 Dependências no WSL: `powershell.exe` (interop do WSL ativo), `wslpath`,
 `iconv`, `base64`, `zip`, `unzip`. Opcionais: `jq`, ImageMagick (só para `.svg`).
@@ -398,6 +400,7 @@ claude-profiler add <nome> [--icon arquivo.png] [--force] [--wrapper]
 claude-profiler remove <nome> [--keep-config] [--yes]
 claude-profiler rename <antigo> <novo>
 claude-profiler open <nome> [-- args...]
+claude-profiler stop <nome>
 claude-profiler icon <nome> <arquivo>
 claude-profiler redirect <nome>
 claude-profiler aliases
@@ -428,6 +431,9 @@ claude-profiler help
   e atualiza o alias, preservando o histórico de conversas.
 - **`open`** — abre o `.app` do perfil (`open -a`), opcionalmente
   repassando argumentos extras após `--`.
+- **`stop`** — encerra todos os processos (janelas) de um perfil aberto. Útil
+  antes de `remove`, `rename`, `sync` e `repair` no Windows, que recusam
+  perfis abertos.
 - **`icon`** — troca o ícone de um perfil **full** já criado (mesmos formatos
   de `add --icon`). Perfis wrapper usam sempre o ícone do Claude original.
 - **`redirect`** (só Windows) — faz o retorno do login SSO (link `claude://`)
@@ -464,7 +470,7 @@ claude-profiler help
 
 O app **Claude Profiler** (pasta `gui/`) é uma janela para gerenciar os perfis
 sem terminal, no macOS e no Windows: lista os perfis com seus ícones e permite
-criar (com ícone e opção wrapper), trocar o ícone, abrir, renomear, exportar, importar, reparar e remover, além
+criar (com ícone e opção wrapper), trocar o ícone, abrir, encerrar, renomear, exportar, importar, reparar e remover, além
 de `sync`, `doctor`, `repair` e `update`. No Windows há também o botão
 **Redirect** (veja [Login SSO no Windows](#login-sso-no-windows)): clique em
 "Concluí o login" na faixa que aparece no lugar de pressionar Enter.
@@ -606,6 +612,7 @@ claude-profiler/
     ├── json_valid_test.sh    # testes da validação de JSON
     ├── update_test.sh        # testes de lib/update.sh
     ├── windows_test.sh       # testes do backend Windows (só no WSL)
+    ├── windows_running_test.sh # perfis abertos: remove recusa, stop encerra (só no WSL)
     └── wrapper_test.sh       # testes do modo wrapper (--wrapper)
 ```
 
@@ -710,6 +717,17 @@ aliases são preservados. Para remover tudo:
 ```
 
 ## Histórico de versões
+
+### 1.6.1
+
+- **Novo comando `stop`** e botão **Encerrar** na GUI — encerra todos os
+  processos (janelas) de um perfil aberto.
+- **Correção (Windows):** `remove`, `rename`, `sync` e `repair` agora recusam um
+  perfil full aberto antes de apagar qualquer coisa. Antes, o `remove` apagava
+  só parte da cópia (os arquivos em uso ficavam travados) e deixava o perfil
+  quebrado.
+- GUI: os botões de cada perfil foram reorganizados — **Abrir** e **Encerrar** à
+  direita e as demais ações no menu **⋯**.
 
 ### 1.6.0
 
